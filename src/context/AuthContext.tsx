@@ -15,6 +15,7 @@ import {
   changeUserPassword,
 } from '../services/firebase';
 import { recordAuditEvent } from '../services/auditLogger';
+import { safeReadJson } from '../utils/storage';
 
 export type UserRole = 'super_admin' | 'admin' | 'user';
 
@@ -93,9 +94,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (!activeUser) {
         const savedSynthetic = safeStorage.getItem('finflow_synthetic_user');
         if (savedSynthetic) {
-          try {
-            activeUser = JSON.parse(savedSynthetic);
-          } catch (_) {}
+          activeUser = safeReadJson<User | null>('finflow_synthetic_user', null);
         }
       }
 

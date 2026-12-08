@@ -41,10 +41,10 @@ interface BankAccountsViewProps {
   cards?: CreditCard[];
   onAddAccount: (account: Omit<BankAccount, 'id'>) => void;
   onEditAccount: (account: BankAccount) => void;
-  onDeleteAccount: (id: string) => void;
+  onDeleteAccount: (id: number | string) => void;
   onAddTransaction: (tx: Omit<BankTransaction, 'id'>) => void;
   onEditTransaction: (tx: BankTransaction) => void;
-  onDeleteTransaction: (id: string) => void;
+  onDeleteTransaction: (id: number | string) => void;
   onOpenStatementModal: (type: 'bank', entity: BankAccount) => void;
 }
 
@@ -466,7 +466,9 @@ export const BankAccountsView: React.FC<BankAccountsViewProps> = ({
   onOpenStatementModal,
 }) => {
   const activeCategories = categories && categories.length > 0 ? categories : INITIAL_CATEGORIES;
-  const [selectedAccountId, setSelectedAccountId] = useState<string>(accounts[0]?.id || '');
+  const [selectedAccountId, setSelectedAccountId] = useState<BankAccount['id'] | ''>(
+    accounts[0]?.id ?? ''
+  );
   const [showAddAccModal, setShowAddAccModal] = useState(false);
   const [editingAccount, setEditingAccount] = useState<BankAccount | null>(null);
 
@@ -1267,7 +1269,7 @@ export const BankAccountsView: React.FC<BankAccountsViewProps> = ({
                   const idToDelete = accountToDelete.id;
                   onDeleteAccount(idToDelete);
                   const remaining = accounts.filter((a) => a.id !== idToDelete);
-                  setSelectedAccountId(remaining[0]?.id || '');
+                  setSelectedAccountId(remaining[0]?.id ?? '');
                   setAccountToDelete(null);
                 }}
                 className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-900/30 transition-colors"

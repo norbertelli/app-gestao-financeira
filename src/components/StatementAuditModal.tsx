@@ -7,6 +7,7 @@ import {
   CardTransaction,
   Investment,
   InvestmentTransaction,
+  EntityId,
 } from '../types';
 import { INITIAL_CATEGORIES } from '../data/initialData';
 import {
@@ -50,11 +51,11 @@ interface StatementAuditModalProps {
   cardTransactions: CardTransaction[];
   investmentTransactions: InvestmentTransaction[];
   onAddBankTx?: (tx: Omit<BankTransaction, 'id'>) => void;
-  onDeleteBankTx?: (id: string) => void;
+  onDeleteBankTx?: (id: EntityId) => void;
   onAddCardTx?: (tx: Omit<CardTransaction, 'id'>) => void;
-  onDeleteCardTx?: (id: string) => void;
+  onDeleteCardTx?: (id: EntityId) => void;
   onAddInvestmentTx?: (tx: Omit<InvestmentTransaction, 'id'>) => void;
-  onDeleteInvestmentTx?: (id: string) => void;
+  onDeleteInvestmentTx?: (id: EntityId) => void;
 }
 
 export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
@@ -514,7 +515,7 @@ function BankStatementList({
   transactions: BankTransaction[];
   searchTerm: string;
   categoryFilter: string;
-  onDelete?: (id: string) => void;
+  onDelete?: (id: EntityId) => void;
 }) {
   const filtered = transactions
     .filter((t) => t.accountId === account.id)
@@ -603,7 +604,7 @@ function CardStatementList({
   selectedMonth: string;
   searchTerm: string;
   categoryFilter: string;
-  onDelete?: (id: string) => void;
+  onDelete?: (id: EntityId) => void;
 }) {
   const filtered = transactions
     .filter((t) => t.cardId === card.id && t.invoiceMonth === selectedMonth)
@@ -689,7 +690,7 @@ function InvestmentStatementList({
   investment: Investment;
   transactions: InvestmentTransaction[];
   searchTerm: string;
-  onDelete?: (id: string) => void;
+  onDelete?: (id: EntityId) => void;
 }) {
   const filtered = transactions
     .filter((t) => t.investmentId === investment.id)

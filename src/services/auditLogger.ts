@@ -1,5 +1,6 @@
 import { AuditLogItem, BankAccount, BankTransaction, CreditCard, CardTransaction, Debt } from '../types';
 import { saveAuditLogDoc } from './firebase';
+import { safeReadJson } from '../utils/storage';
 
 const LOCAL_STORAGE_KEY = 'finflow_audit_logs';
 
@@ -8,9 +9,7 @@ export const getLocalAuditLogs = (): AuditLogItem[] => {
     return [];
   }
   try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
-    if (!raw) return [];
-    return JSON.parse(raw);
+    return safeReadJson<AuditLogItem[]>(LOCAL_STORAGE_KEY, []);
   } catch (e) {
     console.error('Failed to parse audit logs from local storage:', e);
     return [];

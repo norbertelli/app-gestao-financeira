@@ -19,10 +19,10 @@ interface InvestmentsViewProps {
   investmentTransactions: InvestmentTransaction[];
   onAddInvestment: (inv: Omit<Investment, 'id'>) => void;
   onEditInvestment: (inv: Investment) => void;
-  onDeleteInvestment: (id: string) => void;
+  onDeleteInvestment: (id: number | string) => void;
   onAddInvestmentTx: (tx: Omit<InvestmentTransaction, 'id'>) => void;
   onEditInvestmentTx: (tx: InvestmentTransaction) => void;
-  onDeleteInvestmentTx: (id: string) => void;
+  onDeleteInvestmentTx: (id: number | string) => void;
   onOpenStatementModal: (type: 'investment', entity: Investment) => void;
 }
 
@@ -556,7 +556,9 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
   onDeleteInvestmentTx,
   onOpenStatementModal,
 }) => {
-  const [selectedInvId, setSelectedInvId] = useState<string>(investments[0]?.id || '');
+  const [selectedInvId, setSelectedInvId] = useState<Investment['id'] | ''>(
+    investments[0]?.id ?? ''
+  );
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingInv, setEditingInv] = useState<Investment | null>(null);
 
@@ -852,7 +854,7 @@ export const InvestmentsView: React.FC<InvestmentsViewProps> = ({
                   const idToDelete = invToDelete.id;
                   onDeleteInvestment(idToDelete);
                   const remaining = investments.filter((i) => i.id !== idToDelete);
-                  setSelectedInvId(remaining[0]?.id || '');
+                  setSelectedInvId(remaining[0]?.id ?? '');
                   setInvToDelete(null);
                 }}
                 className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-900/30 transition-colors"

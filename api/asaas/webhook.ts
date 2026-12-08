@@ -7,7 +7,7 @@ export default async function handler(req: any, res: any) {
     const webhookToken = process.env.ASAAS_WEBHOOK_TOKEN;
     const receivedToken = req.headers['asaas-access-token'];
 
-    if (webhookToken && receivedToken && receivedToken !== webhookToken) {
+    if (webhookToken && receivedToken !== webhookToken) {
       console.warn('[ASAAS WEBHOOK] Token de autenticação inválido.');
       return res.status(401).json({ error: 'Unauthorized webhook token' });
     }

@@ -33,8 +33,8 @@ interface DebtsViewProps {
   debts: Debt[];
   bankAccounts: BankAccount[];
   onSaveDebt: (debt: Debt) => Promise<void>;
-  onDeleteDebt: (debtId: string) => Promise<void>;
-  onPayInstallment?: (debt: Debt, accountId?: string) => Promise<void>;
+  onDeleteDebt: (debtId: number | string) => Promise<void>;
+  onPayInstallment?: (debt: Debt, accountId?: BankAccount['id']) => Promise<void>;
 }
 
 export const DebtsView: React.FC<DebtsViewProps> = ({
@@ -54,8 +54,8 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
 
   // Pay Installment Modal State
   const [payModalDebt, setPayModalDebt] = useState<Debt | null>(null);
-  const [selectedPayAccount, setSelectedPayAccount] = useState<string>(
-    bankAccounts[0]?.id || ''
+  const [selectedPayAccount, setSelectedPayAccount] = useState<BankAccount['id'] | ''>(
+    bankAccounts[0]?.id ?? ''
   );
   const [isPaying, setIsPaying] = useState(false);
 
@@ -536,7 +536,7 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
                             <button
                               onClick={() => {
                                 setPayModalDebt(debt);
-                                setSelectedPayAccount(bankAccounts[0]?.id || '');
+                                setSelectedPayAccount(bankAccounts[0]?.id ?? '');
                               }}
                               className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all inline-flex items-center gap-1 shadow-2xs"
                               title="Pagar / Baixar próxima parcela"
@@ -831,7 +831,11 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
                   </label>
                   <select
                     value={selectedPayAccount}
-                    onChange={(e) => setSelectedPayAccount(e.target.value)}
+                    onChange={(e) =>
+                      setSelectedPayAccount(
+                        bankAccounts.find((account) => String(account.id) === e.target.value)?.id ?? ''
+                      )
+                    }
                     className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200"
                   >
                     <option value="">Não debitar de conta bancária</option>

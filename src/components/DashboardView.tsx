@@ -95,7 +95,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onZeroDashboard,
 }) => {
   const [showUrgentModal, setShowUrgentModal] = useState(false);
-  const [selectedDashboardCardId, setSelectedDashboardCardId] = useState<string>('ALL');
+  const [selectedDashboardCardId, setSelectedDashboardCardId] = useState<CreditCard['id'] | 'ALL'>('ALL');
   const [dashboardTxSearch, setDashboardTxSearch] = useState<string>('');
   const { isPro, currentPlan } = useSubscription();
 

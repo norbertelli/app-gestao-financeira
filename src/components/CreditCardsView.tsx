@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { CreditCard, CardTransaction, TransactionCategory, CategoryItem } from '../types';
+import { CreditCard, CardBrand, CardTransaction, TransactionCategory, CategoryItem } from '../types';
 import { INITIAL_CATEGORIES } from '../data/initialData';
 import {
   formatCurrency,
@@ -44,14 +44,14 @@ interface CreditCardsViewProps {
   categories?: CategoryItem[];
   onAddCard: (card: Omit<CreditCard, 'id'>) => void;
   onEditCard: (card: CreditCard) => void;
-  onDeleteCard: (id: string) => void;
+  onDeleteCard: (id: number | string) => void;
   onAddCardTransaction: (tx: Omit<CardTransaction, 'id'>) => void;
   onEditCardTransaction: (tx: CardTransaction) => void;
-  onDeleteCardTransaction: (id: string) => void;
+  onDeleteCardTransaction: (id: number | string) => void;
   onOpenStatementModal: (type: 'card', entity: CreditCard) => void;
 }
 
-const CARD_BANK_PRESETS = [
+const CARD_BANK_PRESETS: { name: string; bankName: string; brand: CardBrand; color: string }[] = [
   { name: 'Nubank Ultravioleta', bankName: 'Nu Pagamentos (Nubank)', brand: 'mastercard', color: '#820AD1' },
   { name: 'Itaú Personalité Black', bankName: 'Itaú Unibanco', brand: 'mastercard', color: '#EC7000' },
   { name: 'Bradesco Prime Visa Infinite', bankName: 'Banco Bradesco', brand: 'visa', color: '#CC092F' },
@@ -76,7 +76,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
   const [totalLimit, setTotalLimit] = useState('10000');
   const [closingDay, setClosingDay] = useState('3');
   const [dueDay, setDueDay] = useState('10');
-  const [brand, setBrand] = useState<'mastercard' | 'visa' | 'elo' | 'amex'>('mastercard');
+  const [brand, setBrand] = useState<CardBrand>('mastercard');
   const [lastFourDigits, setLastFourDigits] = useState('1234');
   const [color, setColor] = useState('#820AD1');
 
@@ -101,7 +101,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
     if (preset) {
       setName(preset.name);
       setBankName(preset.bankName);
-      setBrand(preset.brand as any);
+      setBrand(preset.brand);
       setColor(preset.color);
     }
   };
@@ -250,6 +250,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
                 <option value="visa">Visa</option>
                 <option value="elo">Elo</option>
                 <option value="amex">American Express</option>
+                <option value="outras">Outras</option>
               </select>
             </div>
             <div>
@@ -303,7 +304,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
   const [totalLimit, setTotalLimit] = useState(card.totalLimit.toString());
   const [closingDay, setClosingDay] = useState(card.closingDay.toString());
   const [dueDay, setDueDay] = useState(card.dueDay.toString());
-  const [brand, setBrand] = useState<'mastercard' | 'visa' | 'elo' | 'amex'>(card.brand);
+  const [brand, setBrand] = useState<CardBrand>(card.brand);
   const [lastFourDigits, setLastFourDigits] = useState(card.lastFourDigits);
   const [color, setColor] = useState(card.color);
 
@@ -437,6 +438,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
                 <option value="visa">Visa</option>
                 <option value="elo">Elo</option>
                 <option value="amex">American Express</option>
+                <option value="outras">Outras</option>
               </select>
             </div>
             <div>
@@ -492,7 +494,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
 interface InstallmentModalProps {
   isOpen: boolean;
   cards: CreditCard[];
-  selectedCardId: string;
+  selectedCardId: CreditCard['id'] | '';
   categories?: CategoryItem[];
   onClose: () => void;
   onAddTransaction: (tx: Omit<CardTransaction, 'id'>) => void;
@@ -506,7 +508,9 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
   onClose,
   onAddTransaction,
 }) => {
-  const [cardId, setCardId] = useState(selectedCardId || cards[0]?.id || '');
+  const [cardId, setCardId] = useState<CreditCard['id'] | ''>(
+    selectedCardId || cards[0]?.id || ''
+  );
   const [desc, setDesc] = useState('');
   const [totalValue, setTotalValue] = useState('');
   const [numParcelas, setNumParcelas] = useState('10');
@@ -651,7 +655,9 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
             </label>
             <select
               value={cardId}
-              onChange={(e) => setCardId(e.target.value)}
+              onChange={(e) =>
+                setCardId(cards.find((card) => String(card.id) === e.target.value)?.id ?? '')
+              }
               className="w-full p-2.5 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-800 dark:text-slate-200"
             >
               {cards.map((c) => (
@@ -1081,7 +1087,9 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
 }) => {
   const activeCategories = categories && categories.length > 0 ? categories : INITIAL_CATEGORIES;
   const currentMonth = getCurrentYearMonth();
-  const [selectedCardId, setSelectedCardId] = useState<string>(cards[0]?.id || '');
+  const [selectedCardId, setSelectedCardId] = useState<CreditCard['id'] | ''>(
+    cards[0]?.id ?? ''
+  );
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonth);
   const [viewMode, setViewMode] = useState<'month' | 'all'>('month');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'CURRENT' | 'FUTURE' | 'BILLED'>('ALL');
@@ -1862,7 +1870,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                   const idToDelete = cardToDelete.id;
                   onDeleteCard(idToDelete);
                   const remaining = cards.filter((c) => c.id !== idToDelete);
-                  setSelectedCardId(remaining[0]?.id || '');
+                  setSelectedCardId(remaining[0]?.id ?? '');
                   setCardToDelete(null);
                 }}
                 className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-900/30 transition-colors"

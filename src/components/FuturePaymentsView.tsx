@@ -31,13 +31,13 @@ interface FuturePaymentsViewProps {
   categories?: CategoryItem[];
   onAddPayment?: (payment: Omit<FuturePayment, 'id'>) => void;
   onEditPayment?: (payment: FuturePayment) => void;
-  onDeletePayment?: (id: string) => void;
+  onDeletePayment?: (id: number | string) => void;
   onAddFuturePayment?: (payment: Omit<FuturePayment, 'id'>) => void;
   onEditFuturePayment?: (payment: FuturePayment) => void;
-  onDeleteFuturePayment?: (id: string) => void;
+  onDeleteFuturePayment?: (id: number | string) => void;
   onPayPayment: (
-    paymentId: string,
-    details: { paymentDate: string; bankAccountId: string; paidAmount: number }
+    paymentId: FuturePayment['id'],
+    details: { paymentDate: string; bankAccountId: BankAccount['id']; paidAmount: number }
   ) => void;
 }
 
@@ -441,7 +441,10 @@ interface PayFuturePaymentModalProps {
   payment: FuturePayment | null;
   accounts: BankAccount[];
   onClose: () => void;
-  onConfirmPay: (paymentId: string, details: { paymentDate: string; bankAccountId: string; paidAmount: number }) => void;
+  onConfirmPay: (
+    paymentId: FuturePayment['id'],
+    details: { paymentDate: string; bankAccountId: BankAccount['id']; paidAmount: number }
+  ) => void;
 }
 
 const PayFuturePaymentModal: React.FC<PayFuturePaymentModalProps> = ({
@@ -455,7 +458,9 @@ const PayFuturePaymentModal: React.FC<PayFuturePaymentModalProps> = ({
   const todayStr = getTodayStr();
   const isReceipt = payment.type === 'Receber' || payment.paymentType === 'Receber';
   const [payDate, setPayDate] = useState(todayStr);
-  const [selectedBankAccountId, setSelectedBankAccountId] = useState(accounts[0]?.id || '');
+  const [selectedBankAccountId, setSelectedBankAccountId] = useState<BankAccount['id'] | ''>(
+    accounts[0]?.id ?? ''
+  );
   const [paidAmount, setPaidAmount] = useState(payment.expectedAmount.toString());
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -532,7 +537,11 @@ const PayFuturePaymentModal: React.FC<PayFuturePaymentModalProps> = ({
             </label>
             <select
               value={selectedBankAccountId}
-              onChange={(e) => setSelectedBankAccountId(e.target.value)}
+              onChange={(e) =>
+                setSelectedBankAccountId(
+                  accounts.find((account) => String(account.id) === e.target.value)?.id ?? ''
+                )
+              }
               className="w-full p-2.5 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm font-semibold text-slate-900 dark:text-slate-100"
               required
             >

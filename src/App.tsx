@@ -54,6 +54,7 @@ import { SubscriptionView } from './components/SubscriptionView';
 import { AdminSubscribersView } from './components/AdminSubscribersView';
 import { UpgradePromptModal } from './components/UpgradePromptModal';
 import { useAuth } from './context/AuthContext';
+import { safeReadJson } from './utils/storage';
 
 import {
   subscribeBankAccounts,
@@ -93,71 +94,37 @@ import {
   subscribeAuditLogs,
   seedInitialUserData,
   checkAndSeedUserData,
+  migrateUserIdsToIntegers,
 } from './services/firebase';
 
 export default function App() {
   const { user, loading, isAdmin, triggerSyncNotification } = useAuth();
 
   // State initialized from localStorage or defaults
-  const [accounts, setAccounts] = useState<BankAccount[]>(() => {
-    const saved = localStorage.getItem('finflow_accounts');
-    return saved ? JSON.parse(saved) : INITIAL_BANK_ACCOUNTS;
-  });
-
-  const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>(() => {
-    const saved = localStorage.getItem('finflow_bank_txs');
-    return saved ? JSON.parse(saved) : INITIAL_BANK_TRANSACTIONS;
-  });
-
-  const [cards, setCards] = useState<CreditCard[]>(() => {
-    const saved = localStorage.getItem('finflow_cards');
-    return saved ? JSON.parse(saved) : INITIAL_CREDIT_CARDS;
-  });
-
-  const [cardTransactions, setCardTransactions] = useState<CardTransaction[]>(() => {
-    const saved = localStorage.getItem('finflow_card_txs');
-    return saved ? JSON.parse(saved) : INITIAL_CARD_TRANSACTIONS;
-  });
-
-  const [debts, setDebts] = useState<Debt[]>(() => {
-    const saved = localStorage.getItem('finflow_debts');
-    return saved ? JSON.parse(saved) : INITIAL_DEBTS;
-  });
-
-  const [investments, setInvestments] = useState<Investment[]>(() => {
-    const saved = localStorage.getItem('finflow_investments');
-    return saved ? JSON.parse(saved) : INITIAL_INVESTMENTS;
-  });
-
-  const [investmentTransactions, setInvestmentTransactions] = useState<InvestmentTransaction[]>(() => {
-    const saved = localStorage.getItem('finflow_inv_txs');
-    return saved ? JSON.parse(saved) : INITIAL_INVESTMENT_TRANSACTIONS;
-  });
-
-  const [futurePayments, setFuturePayments] = useState<FuturePayment[]>(() => {
-    const saved = localStorage.getItem('finflow_future_payments');
-    return saved ? JSON.parse(saved) : INITIAL_FUTURE_PAYMENTS;
-  });
-
-  const [openFinanceConnections, setOpenFinanceConnections] = useState<OpenFinanceConnection[]>(() => {
-    const saved = localStorage.getItem('finflow_of_connections');
-    return saved ? JSON.parse(saved) : INITIAL_OPEN_FINANCE_CONNECTIONS;
-  });
-
-  const [categories, setCategories] = useState<CategoryItem[]>(() => {
-    const saved = localStorage.getItem('finflow_categories');
-    return saved ? JSON.parse(saved) : INITIAL_CATEGORIES;
-  });
-
-  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() => {
-    const saved = localStorage.getItem('finflow_notification_settings');
-    return saved ? JSON.parse(saved) : INITIAL_NOTIFICATION_SETTINGS;
-  });
-
-  const [notificationLogs, setNotificationLogs] = useState<NotificationLog[]>(() => {
-    const saved = localStorage.getItem('finflow_notification_logs');
-    return saved ? JSON.parse(saved) : INITIAL_NOTIFICATION_LOGS;
-  });
+  const [accounts, setAccounts] = useState<BankAccount[]>(() =>
+    safeReadJson('finflow_accounts', INITIAL_BANK_ACCOUNTS));
+  const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>(() =>
+    safeReadJson('finflow_bank_txs', INITIAL_BANK_TRANSACTIONS));
+  const [cards, setCards] = useState<CreditCard[]>(() =>
+    safeReadJson('finflow_cards', INITIAL_CREDIT_CARDS));
+  const [cardTransactions, setCardTransactions] = useState<CardTransaction[]>(() =>
+    safeReadJson('finflow_card_txs', INITIAL_CARD_TRANSACTIONS));
+  const [debts, setDebts] = useState<Debt[]>(() =>
+    safeReadJson('finflow_debts', INITIAL_DEBTS));
+  const [investments, setInvestments] = useState<Investment[]>(() =>
+    safeReadJson('finflow_investments', INITIAL_INVESTMENTS));
+  const [investmentTransactions, setInvestmentTransactions] = useState<InvestmentTransaction[]>(() =>
+    safeReadJson('finflow_inv_txs', INITIAL_INVESTMENT_TRANSACTIONS));
+  const [futurePayments, setFuturePayments] = useState<FuturePayment[]>(() =>
+    safeReadJson('finflow_future_payments', INITIAL_FUTURE_PAYMENTS));
+  const [openFinanceConnections, setOpenFinanceConnections] = useState<OpenFinanceConnection[]>(() =>
+    safeReadJson('finflow_of_connections', INITIAL_OPEN_FINANCE_CONNECTIONS));
+  const [categories, setCategories] = useState<CategoryItem[]>(() =>
+    safeReadJson('finflow_categories', INITIAL_CATEGORIES));
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() =>
+    safeReadJson('finflow_notification_settings', INITIAL_NOTIFICATION_SETTINGS));
+  const [notificationLogs, setNotificationLogs] = useState<NotificationLog[]>(() =>
+    safeReadJson('finflow_notification_logs', INITIAL_NOTIFICATION_LOGS));
 
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
 
@@ -196,6 +163,7 @@ export default function App() {
       notificationSettings: notificationSettings || INITIAL_NOTIFICATION_SETTINGS,
       notificationLogs: notificationLogs.length > 0 ? notificationLogs : INITIAL_NOTIFICATION_LOGS,
     });
+    void migrateUserIdsToIntegers(user.uid);
 
     const unsubAccounts = subscribeBankAccounts(user.uid, (data) => {
       setAccounts(data);
@@ -375,7 +343,7 @@ export default function App() {
   const handleAddAccount = (acc: Omit<BankAccount, 'id'>) => {
     const newAcc: BankAccount = {
       ...acc,
-      id: `acc_${Date.now()}`,
+      id: Date.now(),
     };
     if (user) {
       saveBankAccountDoc(user.uid, newAcc);
@@ -390,7 +358,7 @@ export default function App() {
     setAccounts((prev) => prev.map((a) => (a.id === updatedAcc.id ? updatedAcc : a)));
   };
 
-  const handleDeleteAccount = (id: string) => {
+  const handleDeleteAccount = (id: number | string) => {
     if (user) {
       deleteBankAccountDoc(user.uid, id);
       bankTransactions.filter((t) => t.accountId === id).forEach((t) => deleteBankTransactionDoc(user.uid, t.id));
@@ -413,7 +381,7 @@ export default function App() {
   const handleAddBankTx = (tx: Omit<BankTransaction, 'id'>) => {
     const newTx: BankTransaction = {
       ...tx,
-      id: `tx_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      id: Date.now(),
     };
     if (user) {
       saveBankTransactionDoc(user.uid, newTx);
@@ -428,7 +396,7 @@ export default function App() {
     setBankTransactions((prev) => prev.map((t) => (t.id === updatedTx.id ? updatedTx : t)));
   };
 
-  const handleDeleteBankTx = (id: string) => {
+  const handleDeleteBankTx = (id: number | string) => {
     if (user) {
       deleteBankTransactionDoc(user.uid, id);
     }
@@ -439,7 +407,7 @@ export default function App() {
   const handleAddCard = (card: Omit<CreditCard, 'id'>) => {
     const newCard: CreditCard = {
       ...card,
-      id: `card_${Date.now()}`,
+      id: Date.now(),
     };
     if (user) {
       saveCreditCardDoc(user.uid, newCard);
@@ -454,7 +422,7 @@ export default function App() {
     setCards((prev) => prev.map((c) => (c.id === updatedCard.id ? updatedCard : c)));
   };
 
-  const handleDeleteCard = (id: string) => {
+  const handleDeleteCard = (id: number | string) => {
     if (user) {
       deleteCreditCardDoc(user.uid, id);
       cardTransactions.filter((t) => t.cardId === id).forEach((t) => deleteCardTransactionDoc(user.uid, t.id));
@@ -466,7 +434,7 @@ export default function App() {
   const handleAddCardTx = (tx: Omit<CardTransaction, 'id'>) => {
     const newTx: CardTransaction = {
       ...tx,
-      id: `ctx_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      id: Date.now(),
     };
     if (user) {
       saveCardTransactionDoc(user.uid, newTx);
@@ -481,7 +449,7 @@ export default function App() {
     setCardTransactions((prev) => prev.map((t) => (t.id === updatedTx.id ? updatedTx : t)));
   };
 
-  const handleDeleteCardTx = (id: string) => {
+  const handleDeleteCardTx = (id: number | string) => {
     if (user) {
       deleteCardTransactionDoc(user.uid, id);
     }
@@ -492,7 +460,7 @@ export default function App() {
   const handleAddInvestment = (inv: Omit<Investment, 'id'>) => {
     const newInv: Investment = {
       ...inv,
-      id: `inv_${Date.now()}`,
+      id: Date.now(),
     };
     if (user) {
       saveInvestmentDoc(user.uid, newInv);
@@ -507,7 +475,7 @@ export default function App() {
     setInvestments((prev) => prev.map((i) => (i.id === updatedInv.id ? updatedInv : i)));
   };
 
-  const handleDeleteInvestment = (id: string) => {
+  const handleDeleteInvestment = (id: number | string) => {
     if (user) {
       deleteInvestmentDoc(user.uid, id);
       investmentTransactions.filter((t) => t.investmentId === id).forEach((t) => deleteInvestmentTransactionDoc(user.uid, t.id));
@@ -519,7 +487,7 @@ export default function App() {
   const handleAddInvestmentTx = (tx: Omit<InvestmentTransaction, 'id'>) => {
     const newTx: InvestmentTransaction = {
       ...tx,
-      id: `itx_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      id: Date.now(),
     };
     if (user) {
       saveInvestmentTransactionDoc(user.uid, newTx);
@@ -534,7 +502,7 @@ export default function App() {
     setInvestmentTransactions((prev) => prev.map((t) => (t.id === updatedTx.id ? updatedTx : t)));
   };
 
-  const handleDeleteInvestmentTx = (id: string) => {
+  const handleDeleteInvestmentTx = (id: number | string) => {
     if (user) {
       deleteInvestmentTransactionDoc(user.uid, id);
     }
@@ -557,14 +525,14 @@ export default function App() {
     });
   };
 
-  const handleDeleteDebt = async (debtId: string) => {
+  const handleDeleteDebt = async (debtId: number | string) => {
     if (user) {
       await deleteDebtDoc(user.uid, debtId);
     }
     setDebts((prev) => prev.filter((d) => d.id !== debtId));
   };
 
-  const handlePayDebtInstallment = async (debt: Debt, accountId?: string) => {
+  const handlePayDebtInstallment = async (debt: Debt, accountId?: BankAccount['id']) => {
     const nextInstallment = (debt.currentInstallment || 0) + 1;
     const newStatus = nextInstallment >= debt.totalInstallments ? 'Quitado' : 'Ativo';
     const updatedDebt: Debt = {
@@ -596,7 +564,7 @@ export default function App() {
   const handleAddFuturePayment = (payment: Omit<FuturePayment, 'id'>) => {
     const newPmt: FuturePayment = {
       ...payment,
-      id: `pmt_${Date.now()}`,
+      id: Date.now(),
     };
     if (user) {
       saveFuturePaymentDoc(user.uid, newPmt);
@@ -611,7 +579,7 @@ export default function App() {
     setFuturePayments((prev) => prev.map((p) => (p.id === updatedPmt.id ? updatedPmt : p)));
   };
 
-  const handleDeleteFuturePayment = (id: string) => {
+  const handleDeleteFuturePayment = (id: number | string) => {
     if (user) {
       deleteFuturePaymentDoc(user.uid, id);
     }
@@ -621,16 +589,27 @@ export default function App() {
   // Pay Payment Handler
   const handlePayPayment = (
     paymentIdOrDetails:
-      | string
-      | { paymentId: string; paymentDate: string; accountId?: string; bankAccountId?: string; paidAmount: number },
-    detailsParam?: { paymentDate: string; bankAccountId?: string; accountId?: string; paidAmount: number }
+      | FuturePayment['id']
+      | {
+          paymentId: FuturePayment['id'];
+          paymentDate: string;
+          accountId?: BankAccount['id'];
+          bankAccountId?: BankAccount['id'];
+          paidAmount: number;
+        },
+    detailsParam?: {
+      paymentDate: string;
+      bankAccountId?: BankAccount['id'];
+      accountId?: BankAccount['id'];
+      paidAmount: number;
+    }
   ) => {
-    let paymentId = '';
+    let paymentId: FuturePayment['id'] | '' = '';
     let paymentDate = new Date().toISOString().split('T')[0];
-    let accountId = '';
+    let accountId: BankAccount['id'] | '' = '';
     let paidAmount = 0;
 
-    if (typeof paymentIdOrDetails === 'string') {
+    if (typeof paymentIdOrDetails !== 'object') {
       paymentId = paymentIdOrDetails;
       if (detailsParam) {
         paymentDate = detailsParam.paymentDate || paymentDate;
@@ -660,7 +639,7 @@ export default function App() {
 
     // 1. Add credit (positive) or debit (negative) transaction to Bank Account
     const newBankTx: BankTransaction = {
-      id: `tx_pay_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+      id: Date.now(),
       accountId: targetAccountId,
       date: paymentDate,
       description: `${descPrefix} ${pmt.description}`,
@@ -673,9 +652,9 @@ export default function App() {
     const updatedPmt: FuturePayment = {
       ...pmt,
       status: 'Pago',
-      paidDate: paymentDate,
+      paymentDate,
       paidAmount: finalVal,
-      bankAccountId: targetAccountId,
+      paidBankAccountId: targetAccountId,
     };
 
     if (user) {
@@ -687,9 +666,9 @@ export default function App() {
   };
 
   // Batch Import from Smart Reader
-  const handleBatchImportBankTransactions = (accountId: string, items: ParsedStatementItem[]) => {
+  const handleBatchImportBankTransactions = (accountId: number | string, items: ParsedStatementItem[]) => {
     const newTxs: BankTransaction[] = items.map((item) => ({
-      id: `tx_batch_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      id: Date.now(),
       accountId,
       date: item.date,
       description: item.description,
@@ -706,9 +685,9 @@ export default function App() {
     }
   };
 
-  const handleBatchImportCardTransactions = (cardId: string, items: ParsedStatementItem[]) => {
+  const handleBatchImportCardTransactions = (cardId: number | string, items: ParsedStatementItem[]) => {
     const newCardTxs: CardTransaction[] = items.map((item) => ({
-      id: `ctx_batch_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      id: Date.now(),
       cardId,
       date: item.date,
       description: item.description,
@@ -747,7 +726,7 @@ export default function App() {
   const handleAddCategory = (cat: Omit<CategoryItem, 'id'>) => {
     const newCat: CategoryItem = {
       ...cat,
-      id: `cat_${Date.now()}`,
+      id: Date.now(),
     };
     if (user) {
       saveCategoryDoc(user.uid, newCat);
@@ -762,7 +741,7 @@ export default function App() {
     setCategories((prev) => prev.map((c) => (c.id === updatedCat.id ? updatedCat : c)));
   };
 
-  const handleDeleteCategory = (id: string) => {
+  const handleDeleteCategory = (id: number | string) => {
     if (user) {
       deleteCategoryDoc(user.uid, id);
     }

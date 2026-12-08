@@ -9,6 +9,7 @@ import {
 } from '../types/subscription';
 import { db } from './firebase';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { safeReadJson } from '../utils/storage';
 
 const DEFAULT_ASAAS_CONFIG_KEY = 'finflow_asaas_config';
 const USER_SUBSCRIPTION_KEY_PREFIX = 'finflow_user_sub_';
@@ -16,10 +17,8 @@ const USER_SUBSCRIPTION_KEY_PREFIX = 'finflow_user_sub_';
 // Retrieve Asaas config from LocalStorage or Firestore
 export const getStoredAsaasConfig = async (): Promise<AsaasConfig> => {
   try {
-    const local = localStorage.getItem(DEFAULT_ASAAS_CONFIG_KEY);
-    if (local) {
-      return JSON.parse(local);
-    }
+    const local = safeReadJson<AsaasConfig | null>(DEFAULT_ASAAS_CONFIG_KEY, null);
+    if (local) return local;
   } catch (e) {
     console.warn('Could not read local asaas config:', e);
   }
@@ -333,7 +332,8 @@ export const checkAsaasPaymentStatus = async (
   try {
     const raw = localStorage.getItem(USER_SUBSCRIPTION_KEY_PREFIX + userId);
     if (raw) {
-      const parsed: UserSubscriptionState = JSON.parse(raw);
+      const parsed: UserSubscriptionState | null = safeReadJson(USER_SUBSCRIPTION_KEY_PREFIX + userId, null);
+      if (!parsed) return { status: 'PENDING', isPaid: false };
       if (parsed.asaasPaymentId === paymentId && parsed.status === 'ACTIVE') {
         return { status: 'ACTIVE', isPaid: true };
       }
@@ -363,7 +363,8 @@ export const cancelUserSubscription = async (userId: string): Promise<void> => {
   try {
     const raw = localStorage.getItem(USER_SUBSCRIPTION_KEY_PREFIX + userId);
     if (raw) {
-      const parsed = JSON.parse(raw);
+      const parsed = safeReadJson<Partial<UserSubscriptionState> | null>(USER_SUBSCRIPTION_KEY_PREFIX + userId, null);
+      if (!parsed) return;
       localStorage.setItem(
         USER_SUBSCRIPTION_KEY_PREFIX + userId,
         JSON.stringify({ ...parsed, ...canceledState })
@@ -399,7 +400,8 @@ export const getUserSubscription = async (userId: string): Promise<UserSubscript
   try {
     const local = localStorage.getItem(USER_SUBSCRIPTION_KEY_PREFIX + userId);
     if (local) {
-      const parsed = JSON.parse(local);
+      const parsed = safeReadJson<UserSubscriptionState | null>(USER_SUBSCRIPTION_KEY_PREFIX + userId, null);
+      if (!parsed) return defaultFree;
       // Check if expired
       if (parsed.expiresAt && new Date(parsed.expiresAt) < new Date() && parsed.planId !== 'FREE') {
         parsed.status = 'PAST_DUE';

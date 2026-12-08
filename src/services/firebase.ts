@@ -43,6 +43,7 @@ import {
   NotificationLog,
   AuditLogItem,
 } from '../types';
+import { safeReadJson } from '../utils/storage';
 
 // Initialize Firebase
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
@@ -167,7 +168,7 @@ export const loginWithEmail = async (email: string, pass: string): Promise<User 
 
   // 2. Check local registered users store (for environments where Firebase Auth domains or providers are restricted)
   try {
-    const usersDb = JSON.parse(safeStorage.getItem('finflow_users_vault') || '{}');
+    const usersDb = safeReadJson<Record<string, any>>('finflow_users_vault', {});
     const existing = usersDb[cleanEmail];
     if (existing) {
       if (existing.pass && existing.pass !== pass) {
@@ -227,7 +228,7 @@ export const registerWithEmail = async (
 
   // 1. Save user to local vault immediately so credentials always work locally
   try {
-    const usersDb = JSON.parse(safeStorage.getItem('finflow_users_vault') || '{}');
+    const usersDb = safeReadJson<Record<string, any>>('finflow_users_vault', {});
     const syntheticId = 'usr_' + Math.abs(cleanEmail.split('').reduce((a, b) => ((a << 5) - a) + b.charCodeAt(0), 0)).toString(36);
     usersDb[cleanEmail] = {
       uid: syntheticId,
@@ -477,7 +478,7 @@ export const subscribeBankAccounts = (
 };
 
 export const saveBankAccountDoc = async (userId: string, account: BankAccount) => {
-  const docRef = doc(db, 'users', userId, 'accounts', account.id);
+  const docRef = doc(db, 'users', userId, 'accounts', String(account.id));
   try {
     await setDoc(docRef, { ...account, updatedAt: new Date().toISOString() });
   } catch (error) {
@@ -485,8 +486,8 @@ export const saveBankAccountDoc = async (userId: string, account: BankAccount) =
   }
 };
 
-export const deleteBankAccountDoc = async (userId: string, accountId: string) => {
-  const docRef = doc(db, 'users', userId, 'accounts', accountId);
+export const deleteBankAccountDoc = async (userId: string, accountId: number | string) => {
+  const docRef = doc(db, 'users', userId, 'accounts', String(accountId));
   try {
     await deleteDoc(docRef);
   } catch (error) {
@@ -514,7 +515,7 @@ export const subscribeBankTransactions = (
 };
 
 export const saveBankTransactionDoc = async (userId: string, tx: BankTransaction) => {
-  const docRef = doc(db, 'users', userId, 'bankTransactions', tx.id);
+  const docRef = doc(db, 'users', userId, 'bankTransactions', String(tx.id));
   try {
     await setDoc(docRef, { ...tx, updatedAt: new Date().toISOString() });
   } catch (error) {
@@ -522,8 +523,8 @@ export const saveBankTransactionDoc = async (userId: string, tx: BankTransaction
   }
 };
 
-export const deleteBankTransactionDoc = async (userId: string, txId: string) => {
-  const docRef = doc(db, 'users', userId, 'bankTransactions', txId);
+export const deleteBankTransactionDoc = async (userId: string, txId: number | string) => {
+  const docRef = doc(db, 'users', userId, 'bankTransactions', String(txId));
   try {
     await deleteDoc(docRef);
   } catch (error) {
@@ -551,7 +552,7 @@ export const subscribeCreditCards = (
 };
 
 export const saveCreditCardDoc = async (userId: string, card: CreditCard) => {
-  const docRef = doc(db, 'users', userId, 'cards', card.id);
+  const docRef = doc(db, 'users', userId, 'cards', String(card.id));
   try {
     await setDoc(docRef, { ...card, updatedAt: new Date().toISOString() });
   } catch (error) {
@@ -559,8 +560,8 @@ export const saveCreditCardDoc = async (userId: string, card: CreditCard) => {
   }
 };
 
-export const deleteCreditCardDoc = async (userId: string, cardId: string) => {
-  const docRef = doc(db, 'users', userId, 'cards', cardId);
+export const deleteCreditCardDoc = async (userId: string, cardId: number | string) => {
+  const docRef = doc(db, 'users', userId, 'cards', String(cardId));
   try {
     await deleteDoc(docRef);
   } catch (error) {
@@ -588,7 +589,7 @@ export const subscribeCardTransactions = (
 };
 
 export const saveCardTransactionDoc = async (userId: string, tx: CardTransaction) => {
-  const docRef = doc(db, 'users', userId, 'cardTransactions', tx.id);
+  const docRef = doc(db, 'users', userId, 'cardTransactions', String(tx.id));
   try {
     await setDoc(docRef, { ...tx, updatedAt: new Date().toISOString() });
   } catch (error) {
@@ -596,8 +597,8 @@ export const saveCardTransactionDoc = async (userId: string, tx: CardTransaction
   }
 };
 
-export const deleteCardTransactionDoc = async (userId: string, txId: string) => {
-  const docRef = doc(db, 'users', userId, 'cardTransactions', txId);
+export const deleteCardTransactionDoc = async (userId: string, txId: number | string) => {
+  const docRef = doc(db, 'users', userId, 'cardTransactions', String(txId));
   try {
     await deleteDoc(docRef);
   } catch (error) {
@@ -625,7 +626,7 @@ export const subscribeDebts = (
 };
 
 export const saveDebtDoc = async (userId: string, debt: Debt) => {
-  const docRef = doc(db, 'users', userId, 'debts', debt.id);
+  const docRef = doc(db, 'users', userId, 'debts', String(debt.id));
   try {
     await setDoc(docRef, { ...debt, updatedAt: new Date().toISOString() });
   } catch (error) {
@@ -633,8 +634,8 @@ export const saveDebtDoc = async (userId: string, debt: Debt) => {
   }
 };
 
-export const deleteDebtDoc = async (userId: string, debtId: string) => {
-  const docRef = doc(db, 'users', userId, 'debts', debtId);
+export const deleteDebtDoc = async (userId: string, debtId: number | string) => {
+  const docRef = doc(db, 'users', userId, 'debts', String(debtId));
   try {
     await deleteDoc(docRef);
   } catch (error) {
@@ -662,7 +663,7 @@ export const subscribeInvestments = (
 };
 
 export const saveInvestmentDoc = async (userId: string, investment: Investment) => {
-  const docRef = doc(db, 'users', userId, 'investments', investment.id);
+  const docRef = doc(db, 'users', userId, 'investments', String(investment.id));
   try {
     await setDoc(docRef, { ...investment, updatedAt: new Date().toISOString() });
   } catch (error) {
@@ -670,8 +671,8 @@ export const saveInvestmentDoc = async (userId: string, investment: Investment) 
   }
 };
 
-export const deleteInvestmentDoc = async (userId: string, investmentId: string) => {
-  const docRef = doc(db, 'users', userId, 'investments', investmentId);
+export const deleteInvestmentDoc = async (userId: string, investmentId: number | string) => {
+  const docRef = doc(db, 'users', userId, 'investments', String(investmentId));
   try {
     await deleteDoc(docRef);
   } catch (error) {
@@ -699,7 +700,7 @@ export const subscribeInvestmentTransactions = (
 };
 
 export const saveInvestmentTransactionDoc = async (userId: string, tx: InvestmentTransaction) => {
-  const docRef = doc(db, 'users', userId, 'investmentTransactions', tx.id);
+  const docRef = doc(db, 'users', userId, 'investmentTransactions', String(tx.id));
   try {
     await setDoc(docRef, { ...tx, updatedAt: new Date().toISOString() });
   } catch (error) {
@@ -707,8 +708,8 @@ export const saveInvestmentTransactionDoc = async (userId: string, tx: Investmen
   }
 };
 
-export const deleteInvestmentTransactionDoc = async (userId: string, txId: string) => {
-  const docRef = doc(db, 'users', userId, 'investmentTransactions', txId);
+export const deleteInvestmentTransactionDoc = async (userId: string, txId: number | string) => {
+  const docRef = doc(db, 'users', userId, 'investmentTransactions', String(txId));
   try {
     await deleteDoc(docRef);
   } catch (error) {
@@ -736,7 +737,7 @@ export const subscribeFuturePayments = (
 };
 
 export const saveFuturePaymentDoc = async (userId: string, payment: FuturePayment) => {
-  const docRef = doc(db, 'users', userId, 'futurePayments', payment.id);
+  const docRef = doc(db, 'users', userId, 'futurePayments', String(payment.id));
   try {
     await setDoc(docRef, { ...payment, updatedAt: new Date().toISOString() });
   } catch (error) {
@@ -744,8 +745,8 @@ export const saveFuturePaymentDoc = async (userId: string, payment: FuturePaymen
   }
 };
 
-export const deleteFuturePaymentDoc = async (userId: string, paymentId: string) => {
-  const docRef = doc(db, 'users', userId, 'futurePayments', paymentId);
+export const deleteFuturePaymentDoc = async (userId: string, paymentId: number | string) => {
+  const docRef = doc(db, 'users', userId, 'futurePayments', String(paymentId));
   try {
     await deleteDoc(docRef);
   } catch (error) {
@@ -773,7 +774,7 @@ export const subscribeOpenFinanceConnections = (
 };
 
 export const saveOpenFinanceConnectionDoc = async (userId: string, conn: OpenFinanceConnection) => {
-  const docRef = doc(db, 'users', userId, 'openFinanceConnections', conn.id);
+  const docRef = doc(db, 'users', userId, 'openFinanceConnections', String(conn.id));
   try {
     await setDoc(docRef, { ...conn, updatedAt: new Date().toISOString() });
   } catch (error) {
@@ -781,8 +782,8 @@ export const saveOpenFinanceConnectionDoc = async (userId: string, conn: OpenFin
   }
 };
 
-export const deleteOpenFinanceConnectionDoc = async (userId: string, connId: string) => {
-  const docRef = doc(db, 'users', userId, 'openFinanceConnections', connId);
+export const deleteOpenFinanceConnectionDoc = async (userId: string, connId: number | string) => {
+  const docRef = doc(db, 'users', userId, 'openFinanceConnections', String(connId));
   try {
     await deleteDoc(docRef);
   } catch (error) {
@@ -810,7 +811,7 @@ export const subscribeCategories = (
 };
 
 export const saveCategoryDoc = async (userId: string, cat: CategoryItem) => {
-  const docRef = doc(db, 'users', userId, 'categories', cat.id);
+  const docRef = doc(db, 'users', userId, 'categories', String(cat.id));
   try {
     await setDoc(docRef, { ...cat, updatedAt: new Date().toISOString() });
   } catch (error) {
@@ -818,8 +819,8 @@ export const saveCategoryDoc = async (userId: string, cat: CategoryItem) => {
   }
 };
 
-export const deleteCategoryDoc = async (userId: string, catId: string) => {
-  const docRef = doc(db, 'users', userId, 'categories', catId);
+export const deleteCategoryDoc = async (userId: string, catId: number | string) => {
+  const docRef = doc(db, 'users', userId, 'categories', String(catId));
   try {
     await deleteDoc(docRef);
   } catch (error) {
@@ -877,7 +878,7 @@ export const subscribeNotificationLogs = (
 };
 
 export const saveNotificationLogDoc = async (userId: string, logItem: NotificationLog) => {
-  const docRef = doc(db, 'users', userId, 'notificationLogs', logItem.id);
+  const docRef = doc(db, 'users', userId, 'notificationLogs', String(logItem.id));
   try {
     await setDoc(docRef, { ...logItem });
   } catch (error) {
@@ -907,45 +908,45 @@ export const seedInitialUserData = async (
     const batch = writeBatch(db);
 
     initialData.accounts.forEach((acc) => {
-      batch.set(doc(db, 'users', userId, 'accounts', acc.id), acc);
+      batch.set(doc(db, 'users', userId, 'accounts', String(acc.id)), acc);
     });
 
     initialData.bankTransactions.forEach((tx) => {
-      batch.set(doc(db, 'users', userId, 'bankTransactions', tx.id), tx);
+      batch.set(doc(db, 'users', userId, 'bankTransactions', String(tx.id)), tx);
     });
 
     initialData.cards.forEach((card) => {
-      batch.set(doc(db, 'users', userId, 'cards', card.id), card);
+      batch.set(doc(db, 'users', userId, 'cards', String(card.id)), card);
     });
 
     initialData.cardTransactions.forEach((tx) => {
-      batch.set(doc(db, 'users', userId, 'cardTransactions', tx.id), tx);
+      batch.set(doc(db, 'users', userId, 'cardTransactions', String(tx.id)), tx);
     });
 
     if (initialData.debts) {
       initialData.debts.forEach((debt) => {
-        batch.set(doc(db, 'users', userId, 'debts', debt.id), debt);
+        batch.set(doc(db, 'users', userId, 'debts', String(debt.id)), debt);
       });
     }
 
     initialData.investments.forEach((inv) => {
-      batch.set(doc(db, 'users', userId, 'investments', inv.id), inv);
+      batch.set(doc(db, 'users', userId, 'investments', String(inv.id)), inv);
     });
 
     initialData.investmentTransactions.forEach((tx) => {
-      batch.set(doc(db, 'users', userId, 'investmentTransactions', tx.id), tx);
+      batch.set(doc(db, 'users', userId, 'investmentTransactions', String(tx.id)), tx);
     });
 
     initialData.futurePayments.forEach((p) => {
-      batch.set(doc(db, 'users', userId, 'futurePayments', p.id), p);
+      batch.set(doc(db, 'users', userId, 'futurePayments', String(p.id)), p);
     });
 
     initialData.openFinanceConnections.forEach((conn) => {
-      batch.set(doc(db, 'users', userId, 'openFinanceConnections', conn.id), conn);
+      batch.set(doc(db, 'users', userId, 'openFinanceConnections', String(conn.id)), conn);
     });
 
     initialData.categories.forEach((cat) => {
-      batch.set(doc(db, 'users', userId, 'categories', cat.id), cat);
+      batch.set(doc(db, 'users', userId, 'categories', String(cat.id)), cat);
     });
 
     batch.set(
@@ -954,7 +955,7 @@ export const seedInitialUserData = async (
     );
 
     initialData.notificationLogs.forEach((logItem) => {
-      batch.set(doc(db, 'users', userId, 'notificationLogs', logItem.id), logItem);
+      batch.set(doc(db, 'users', userId, 'notificationLogs', String(logItem.id)), logItem);
     });
 
     batch.set(
@@ -967,6 +968,90 @@ export const seedInitialUserData = async (
   } catch (error) {
     console.error('Error seeding initial user data:', error);
     handleFirestoreError(error, OperationType.WRITE, `users/${userId}/seed`);
+  }
+};
+
+export const migrateUserIdsToIntegers = async (userId: string): Promise<void> => {
+  const markerKey = `finflow_numeric_ids_v1_${userId}`;
+  if (safeStorage.getItem(markerKey) === 'done') return;
+
+  const collections = [
+    'accounts',
+    'bankTransactions',
+    'cards',
+    'cardTransactions',
+    'debts',
+    'investments',
+    'investmentTransactions',
+    'futurePayments',
+    'openFinanceConnections',
+    'categories',
+    'notificationLogs',
+    'auditLogs',
+  ];
+  const maps: Record<string, Map<string, number>> = {};
+
+  try {
+    for (const collectionName of collections) {
+      const snapshot = await getDocs(collection(db, 'users', userId, collectionName));
+      const idMap = new Map<string, number>();
+      let nextId = 1;
+
+      snapshot.forEach((documentSnapshot) => {
+        const data = documentSnapshot.data();
+        const oldId = typeof data.id === 'string' ? data.id : String(documentSnapshot.id);
+        const numericId = typeof data.id === 'number' && Number.isInteger(data.id)
+          ? data.id
+          : nextId++;
+        if (typeof numericId === 'number') nextId = Math.max(nextId, numericId + 1);
+        idMap.set(oldId, numericId);
+        idMap.set(documentSnapshot.id, numericId);
+      });
+      maps[collectionName] = idMap;
+    }
+
+    const accountMap = maps.accounts || new Map();
+    const cardMap = maps.cards || new Map();
+    const investmentMap = maps.investments || new Map();
+
+    for (const collectionName of collections) {
+      const snapshot = await getDocs(collection(db, 'users', userId, collectionName));
+      const batch = writeBatch(db);
+
+      snapshot.forEach((documentSnapshot) => {
+        const data = documentSnapshot.data();
+        const idMap = maps[collectionName];
+        const oldId = typeof data.id === 'string' ? data.id : String(documentSnapshot.id);
+        const numericId = idMap.get(oldId) || idMap.get(documentSnapshot.id);
+        if (typeof numericId !== 'number') return;
+
+        const remap = (value: unknown, map: Map<string, number>) =>
+          typeof value === 'string' ? (map.get(value) ?? value) : value;
+
+        const migrated: Record<string, any> = { ...data, id: numericId };
+        if (collectionName === 'bankTransactions') {
+          migrated.accountId = remap(data.accountId, accountMap);
+        } else if (collectionName === 'cardTransactions') {
+          migrated.cardId = remap(data.cardId, cardMap);
+        } else if (collectionName === 'cards') {
+          migrated.bankId = remap(data.bankId, accountMap);
+        } else if (collectionName === 'investmentTransactions') {
+          migrated.investmentId = remap(data.investmentId, investmentMap);
+        } else if (collectionName === 'futurePayments') {
+          migrated.paidBankAccountId = remap(data.paidBankAccountId, accountMap);
+        }
+        const sanitized = Object.fromEntries(
+          Object.entries(migrated).filter(([, value]) => value !== undefined)
+        );
+        batch.set(documentSnapshot.ref, sanitized, { merge: true });
+      });
+
+      if (!snapshot.empty) await batch.commit();
+    }
+
+    safeStorage.setItem(markerKey, 'done');
+  } catch (error) {
+    console.error('Falha na migração dos IDs para inteiro:', error);
   }
 };
 
@@ -1038,7 +1123,7 @@ export const subscribeAuditLogs = (
 };
 
 export const saveAuditLogDoc = async (userId: string, logItem: AuditLogItem) => {
-  const docRef = doc(db, 'users', userId, 'auditLogs', logItem.id);
+  const docRef = doc(db, 'users', userId, 'auditLogs', String(logItem.id));
   try {
     const sanitized: Record<string, any> = {};
     for (const [key, value] of Object.entries(logItem)) {
@@ -1077,7 +1162,7 @@ export const insertMassiveStressData = async (
       const chunk = chunks[c];
       const batch = writeBatch(db);
       for (const tx of chunk) {
-        const txRef = doc(db, 'users', userId, 'bankTransactions', tx.id);
+        const txRef = doc(db, 'users', userId, 'bankTransactions', String(tx.id));
         batch.set(txRef, { ...tx, updatedAt: new Date().toISOString() });
       }
       await batch.commit();
@@ -1139,7 +1224,7 @@ export const clearStressTestDataFromFirestore = async (
       const chunk = chunks[c];
       const batch = writeBatch(db);
       for (const id of chunk) {
-        batch.delete(doc(db, 'users', userId, 'bankTransactions', id));
+        batch.delete(doc(db, 'users', userId, 'bankTransactions', String(id)));
       }
       await batch.commit();
 
@@ -1244,7 +1329,7 @@ export const zeroUserFinancialData = async (
         const chunk = docIds.slice(i, i + CHUNK_SIZE);
         const batch = writeBatch(db);
         for (const id of chunk) {
-          batch.delete(doc(db, 'users', userId, collName, id));
+          batch.delete(doc(db, 'users', userId, collName, String(id)));
         }
         await batch.commit();
       }

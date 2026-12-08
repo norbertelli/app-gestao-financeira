@@ -32,8 +32,8 @@ interface SmartReaderViewProps {
   accounts: BankAccount[];
   cards: CreditCard[];
   categories?: CategoryItem[];
-  onBatchImportBankTransactions: (accountId: string, items: ParsedStatementItem[]) => void;
-  onBatchImportCardTransactions: (cardId: string, items: ParsedStatementItem[]) => void;
+  onBatchImportBankTransactions: (accountId: BankAccount['id'], items: ParsedStatementItem[]) => void;
+  onBatchImportCardTransactions: (cardId: CreditCard['id'], items: ParsedStatementItem[]) => void;
 }
 
 export const SmartReaderView: React.FC<SmartReaderViewProps> = ({
@@ -47,7 +47,9 @@ export const SmartReaderView: React.FC<SmartReaderViewProps> = ({
   const [inputMode, setInputMode] = useState<'upload' | 'text'>('upload');
   const [rawText, setRawText] = useState('');
   const [targetType, setTargetType] = useState<'bank' | 'card'>('bank');
-  const [selectedTargetId, setSelectedTargetId] = useState<string>(accounts[0]?.id || cards[0]?.id || '');
+  const [selectedTargetId, setSelectedTargetId] = useState<BankAccount['id'] | ''>(
+    accounts[0]?.id ?? cards[0]?.id ?? ''
+  );
   const [isLoading, setIsLoading] = useState(false);
   const [parsedItems, setParsedItems] = useState<ParsedStatementItem[]>([]);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -271,11 +273,11 @@ export const SmartReaderView: React.FC<SmartReaderViewProps> = ({
     }
   };
 
-  const handleDeleteParsedItem = (id: string) => {
+  const handleDeleteParsedItem = (id: ParsedStatementItem['id']) => {
     setParsedItems(parsedItems.filter((i) => i.id !== id));
   };
 
-  const handleUpdateCategory = (id: string, newCat: TransactionCategory) => {
+  const handleUpdateCategory = (id: ParsedStatementItem['id'], newCat: TransactionCategory) => {
     setParsedItems(
       parsedItems.map((item) => (item.id === id ? { ...item, category: newCat } : item))
     );
@@ -363,7 +365,7 @@ export const SmartReaderView: React.FC<SmartReaderViewProps> = ({
                 type="button"
                 onClick={() => {
                   setTargetType('bank');
-                  setSelectedTargetId(accounts[0]?.id || '');
+                  setSelectedTargetId(accounts[0]?.id ?? '');
                 }}
                 className={`p-2.5 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-2 ${
                   targetType === 'bank'
@@ -379,7 +381,7 @@ export const SmartReaderView: React.FC<SmartReaderViewProps> = ({
                 type="button"
                 onClick={() => {
                   setTargetType('card');
-                  setSelectedTargetId(cards[0]?.id || '');
+                  setSelectedTargetId(cards[0]?.id ?? '');
                 }}
                 className={`p-2.5 rounded-xl border text-xs font-bold transition-all flex items-center justify-center gap-2 ${
                   targetType === 'card'
@@ -395,7 +397,11 @@ export const SmartReaderView: React.FC<SmartReaderViewProps> = ({
             {targetType === 'bank' ? (
               <select
                 value={selectedTargetId}
-                onChange={(e) => setSelectedTargetId(e.target.value)}
+                onChange={(e) =>
+                  setSelectedTargetId(
+                    accounts.find((account) => String(account.id) === e.target.value)?.id ?? ''
+                  )
+                }
                 className="w-full p-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-100"
               >
                 {accounts.map((a) => (
@@ -407,7 +413,11 @@ export const SmartReaderView: React.FC<SmartReaderViewProps> = ({
             ) : (
               <select
                 value={selectedTargetId}
-                onChange={(e) => setSelectedTargetId(e.target.value)}
+                onChange={(e) =>
+                  setSelectedTargetId(
+                    cards.find((card) => String(card.id) === e.target.value)?.id ?? ''
+                  )
+                }
                 className="w-full p-2.5 text-xs bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-100"
               >
                 {cards.map((c) => (

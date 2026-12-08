@@ -76,8 +76,8 @@ export const SecurityAuditView: React.FC<SecurityAuditViewProps> = ({
 
   // Stress test states
   const [stressVolume, setStressVolume] = useState<number>(200);
-  const [targetAccountId, setTargetAccountId] = useState<string>(
-    accounts[0]?.id || 'acc-1'
+  const [targetAccountId, setTargetAccountId] = useState<BankAccount['id']>(
+    accounts[0]?.id ?? 'acc-1'
   );
   const [stressMode, setStressMode] = useState<'cloud_and_local' | 'local_only'>('cloud_and_local');
   const [isInjectingStress, setIsInjectingStress] = useState<boolean>(false);
@@ -542,7 +542,11 @@ export const SecurityAuditView: React.FC<SecurityAuditViewProps> = ({
                 </label>
                 <select
                   value={targetAccountId}
-                  onChange={(e) => setTargetAccountId(e.target.value)}
+                  onChange={(e) =>
+                    setTargetAccountId(
+                      accounts.find((account) => String(account.id) === e.target.value)?.id ?? 'acc-1'
+                    )
+                  }
                   className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-hidden focus:ring-2 focus:ring-amber-500"
                 >
                   {accounts.map((acc) => (

@@ -1,8 +1,8 @@
-import { FuturePayment, NotificationSettings, NotificationLog, WebhookFormat } from '../types';
+import { FuturePayment, NotificationSettings, NotificationLog, WebhookFormat, EntityId } from '../types';
 import { formatCurrency, formatDateBR } from '../utils/financeUtils';
 
 export interface PendingAlertItem {
-  id: string;
+  id: EntityId;
   description: string;
   dueDate: string;
   amount: number;

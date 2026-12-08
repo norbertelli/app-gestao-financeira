@@ -6,6 +6,7 @@ import {
   Investment,
   InvestmentTransaction,
   ParsedStatementItem,
+  EntityId,
   TransactionCategory,
   TransactionType,
 } from '../types';
@@ -97,7 +98,7 @@ export function calculateAccountTotalAvailable(
  * Calculate Credit Card Invoice total for a specific month YYYY-MM
  */
 export function calculateCardCurrentInvoice(
-  cardId: string,
+  cardId: EntityId,
   cardTransactions: CardTransaction[],
   targetMonth: string
 ): number {
@@ -111,7 +112,7 @@ export function calculateCardCurrentInvoice(
  * Calculate total outstanding card balance across current and future months
  */
 export function calculateCardTotalOutstanding(
-  cardId: string,
+  cardId: EntityId,
   cardTransactions: CardTransaction[]
 ): number {
   const cardTxs = cardTransactions.filter((t) => t.cardId === cardId);

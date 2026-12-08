@@ -14,7 +14,7 @@ interface CategoriesViewProps {
   categories: CategoryItem[];
   onAddCategory: (category: Omit<CategoryItem, 'id'>) => void;
   onEditCategory: (category: CategoryItem) => void;
-  onDeleteCategory: (id: string) => void;
+  onDeleteCategory: (id: number | string) => void;
 }
 
 const COLOR_PRESETS = [

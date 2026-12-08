@@ -5,6 +5,11 @@ export default async function handler(req: any, res: any) {
 
   try {
     const { userId, userEmail, userName, userCpfCnpj, userPhone, planId, billingType, config } = req.body;
+    const allowedPlans = new Set(['FREE', 'PRO_MENSAL', 'PRO_ANUAL', 'ENTERPRISE']);
+    const allowedBillingTypes = new Set(['PIX', 'BOLETO', 'CREDIT_CARD']);
+    if (!userId || !userEmail || !allowedPlans.has(planId) || !allowedBillingTypes.has(billingType)) {
+      return res.status(400).json({ success: false, error: 'Dados de checkout inválidos.' });
+    }
     const apiKey = config?.apiKey || process.env.ASAAS_API_KEY;
     const isProd = config?.environment === 'production' || process.env.ASAAS_ENV === 'production' || Boolean(apiKey && apiKey.includes('prod'));
     const baseUrl = isProd ? "https://api.asaas.com/v3" : "https://sandbox.asaas.com/api/v3";
