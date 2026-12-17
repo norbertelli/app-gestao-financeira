@@ -2,12 +2,12 @@
  * Types and interfaces for Financial Management & Open Finance App
  */
 
+export type EntityId = string;
+
 export type AccountType = 'Corrente' | 'Poupança' | 'Pagamentos' | 'Salário' | 'Outra';
 
-export type EntityId = number | string;
-
 export interface BankAccount {
-  id: EntityId;
+  id: string;
   bankCode: string; // e.g., '341', '260', '001', '033', '237', '077'
   bankName: string; // e.g., 'Itaú Unibanco', 'Nubank', 'Banco do Brasil'
   agency: string; // e.g., '1420'
@@ -40,8 +40,8 @@ export type TransactionCategory =
   | string;
 
 export interface BankTransaction {
-  id: EntityId;
-  accountId: EntityId;
+  id: string;
+  accountId: string;
   date: string; // YYYY-MM-DD
   description: string;
   amount: number; // positive = credit/income, negative = debit/expense
@@ -49,14 +49,17 @@ export interface BankTransaction {
   type: TransactionType;
   status: 'Concluído' | 'Pendente';
   notes?: string;
+  currentInstallment?: number;
+  totalInstallments?: number;
+  installmentGroupId?: string;
 }
 
 export type CardBrand = 'mastercard' | 'visa' | 'elo' | 'amex' | 'outras';
 
 export interface CreditCard {
-  id: EntityId;
+  id: string;
   name: string; // e.g., 'Itaú Personnalité Black'
-  bankId?: EntityId; // Linked bank account id
+  bankId?: string; // Linked bank account id
   bankName: string; // e.g., 'Itaú'
   totalLimit: number;
   closingDay: number; // Melhor dia de compra / fechamento (1-31)
@@ -67,8 +70,8 @@ export interface CreditCard {
 }
 
 export interface CardTransaction {
-  id: EntityId;
-  cardId: EntityId;
+  id: string;
+  cardId: string;
   date: string; // YYYY-MM-DD (Data da Parcela / Vencimento no Mês)
   purchaseDate?: string; // YYYY-MM-DD (Data da Compra Original)
   description: string;
@@ -78,13 +81,13 @@ export interface CardTransaction {
   totalInstallments: number; // e.g., 10 (2/10)
   invoiceMonth: string; // YYYY-MM (e.g. "2026-08")
   status: 'Faturado' | 'Aberto' | 'Futuro';
-  purchaseGroupId?: EntityId; // Groups installments of the same purchase
+  purchaseGroupId?: string; // Groups installments of the same purchase
 }
 
 export type AssetType = 'Renda Fixa' | 'Ações' | 'FIIs' | 'Fundos' | 'Tesouro Direto' | 'Cripto' | 'Outros';
 
 export interface Investment {
-  id: EntityId;
+  id: string;
   institution: string; // e.g., 'XP Investimentos', 'BTG Pactual'
   assetName: string; // e.g., 'CDB 110% CDI Itaú'
   assetType: AssetType;
@@ -101,8 +104,8 @@ export type InvestmentMovementType =
   | 'Taxa/Custódia';
 
 export interface InvestmentTransaction {
-  id: EntityId;
-  investmentId: EntityId;
+  id: string;
+  investmentId: string;
   date: string; // YYYY-MM-DD
   type: InvestmentMovementType;
   amount: number; // positive for Aporte/Rendimento, negative for Resgate/Taxa
@@ -110,7 +113,7 @@ export interface InvestmentTransaction {
 }
 
 export interface OpenFinanceConnection {
-  id: EntityId;
+  id: string;
   institutionCode: string;
   institutionName: string;
   logoColor: string;
@@ -121,7 +124,7 @@ export interface OpenFinanceConnection {
 }
 
 export interface ParsedStatementItem {
-  id: EntityId;
+  id: string;
   date: string;
   description: string;
   amount: number;
@@ -131,14 +134,14 @@ export interface ParsedStatementItem {
   currentInstallment?: number;
   totalInstallments?: number;
   invoiceMonth?: string;
-  selectedTargetId?: EntityId; // accountId or cardId or investmentId
+  selectedTargetId?: string; // accountId or cardId or investmentId
 }
 
 export type PaymentStatus = 'Pendente' | 'Pago' | 'Em Aberto';
 export type PaymentNature = 'Pagar' | 'Receber';
 
 export interface Debt {
-  id: EntityId;
+  id: string;
   creditor: string; // Credor (ex: Banco Itaú, Caixa Econômica, Santander, Financiamento, etc.)
   loanAmount: number; // Valor do Empréstimo (Total)
   dueDate: string; // Vencimento (ex: "Dia 10" ou "2026-08-10")
@@ -155,8 +158,8 @@ export interface Debt {
 }
 
 export interface FuturePayment {
-  id: EntityId;
-  dueDate: string; // YYYY-MM-DD
+  id: string;
+  dueDate: string; // YYYY-MM-DD (Data de Vencimento)
   description: string;
   expectedAmount: number;
   category: TransactionCategory;
@@ -166,7 +169,10 @@ export interface FuturePayment {
   status: PaymentStatus;
   paymentDate?: string; // YYYY-MM-DD (when paid/received)
   paidAmount?: number; // actual amount paid/received
-  paidBankAccountId?: EntityId; // bank account used for payment/deposit
+  paidBankAccountId?: string; // bank account used for payment/deposit
+  currentInstallment?: number;
+  totalInstallments?: number;
+  installmentGroupId?: string;
 }
 
 export type NotificationChannel = 'email' | 'webhook' | 'browser' | 'in_app';
@@ -197,7 +203,7 @@ export interface NotificationSettings {
 }
 
 export interface NotificationLog {
-  id: EntityId;
+  id: string;
   timestamp: string; // ISO string
   channel: NotificationChannel | 'manual';
   recipient: string;
@@ -218,7 +224,7 @@ export interface NotificationLog {
 }
 
 export interface CategoryItem {
-  id: EntityId;
+  id: string;
   name: string;
   type: 'Despesa' | 'Receita' | 'Ambos';
   color: string;
@@ -227,7 +233,7 @@ export interface CategoryItem {
 }
 
 export interface AuditLogItem {
-  id: EntityId;
+  id: string;
   timestamp: string; // ISO string
   userId?: string;
   userEmail?: string;

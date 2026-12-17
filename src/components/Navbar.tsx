@@ -25,12 +25,16 @@ import {
   Shield,
   Crown,
   Users,
+  Share2,
 } from 'lucide-react';
 
 import { useAuth } from '../context/AuthContext';
 import { useSubscription } from '../context/SubscriptionContext';
+import { useLanguage } from '../context/LanguageContext';
+import { LanguageSelector } from './LanguageSelector';
 import { WhatsAppIcon, getWhatsAppUrl } from './WhatsAppSupport';
 import { RoleCrudTestModal } from './RoleCrudTestModal';
+import { ShareModal } from './ShareModal';
 
 
 
@@ -55,9 +59,11 @@ export const Navbar: React.FC<NavbarProps> = ({
 }) => {
   const { user, isCloudSynced, isAdmin, isSuperAdmin, userRole, switchRoleForTesting, logout } = useAuth();
   const { isPro, currentPlan } = useSubscription();
+  const { t, language } = useLanguage();
 
   const [showSettingsMenu, setShowSettingsMenu] = useState(false);
   const [isRoleCrudModalOpen, setIsRoleCrudModalOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown when clicking outside
@@ -77,23 +83,23 @@ export const Navbar: React.FC<NavbarProps> = ({
     icon: React.FC<{ className?: string }>;
     badge?: number;
   }[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-    { id: 'accounts', label: 'Contas Bancárias', icon: Building2 },
-    { id: 'cards', label: 'Cartões de Crédito', icon: CreditCard },
-    { id: 'debts', label: 'Dívidas & Empréstimos', icon: Landmark },
-    { id: 'future-payments', label: 'Contas à Pagar/Receber', icon: CalendarClock },
-    { id: 'investments', label: 'Investimentos', icon: TrendingUp },
-    { id: 'notifications', label: 'Lembretes & Alertas', icon: BellRing, badge: urgentBillsCount },
-    { id: 'subscription', label: 'Planos & Assinatura', icon: Crown },
-    { id: 'security', label: 'Auditoria & Segurança', icon: ShieldAlert },
-    { id: 'smart-reader', label: 'Leitor Inteligente', icon: FileText },
-    { id: 'open-finance', label: 'Open Finance', icon: ShieldCheck },
+    { id: 'dashboard', label: t('nav.dashboard', 'Dashboard'), icon: LayoutDashboard },
+    { id: 'accounts', label: t('nav.accounts', 'Contas Bancárias'), icon: Building2 },
+    { id: 'cards', label: t('nav.cards', 'Cartões de Crédito'), icon: CreditCard },
+    { id: 'debts', label: t('nav.debts', 'Dívidas & Empréstimos'), icon: Landmark },
+    { id: 'future-payments', label: t('nav.futurePayments', 'Contas à Pagar/Receber'), icon: CalendarClock },
+    { id: 'investments', label: t('nav.investments', 'Investimentos'), icon: TrendingUp },
+    { id: 'notifications', label: t('nav.notifications', 'Lembretes & Alertas'), icon: BellRing, badge: urgentBillsCount },
+    { id: 'subscription', label: t('nav.subscription', 'Planos & Assinatura'), icon: Crown },
+    { id: 'security', label: t('nav.security', 'Auditoria & Segurança'), icon: ShieldAlert },
+    { id: 'smart-reader', label: t('nav.smartReader', 'Leitor Inteligente'), icon: FileText },
+    { id: 'open-finance', label: t('nav.openFinance', 'Open Finance'), icon: ShieldCheck },
   ];
 
   // Include Tabela de Usuários and Categorias in nav for admin quick access
   if (isAdmin) {
-    navItems.push({ id: 'admin-users', label: 'Tabela de Usuários', icon: Users });
-    navItems.push({ id: 'categories', label: 'Categorias', icon: Tag });
+    navItems.push({ id: 'admin-users', label: t('nav.users', 'Tabela de Usuários'), icon: Users });
+    navItems.push({ id: 'categories', label: t('nav.categories', 'Categorias'), icon: Tag });
   }
 
 
@@ -118,7 +124,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 hidden sm:block">
-                Gestão Bancária, Cartões & Investimentos
+                {t('nav.tagline', 'Gestão Bancária, Cartões & Investimentos')}
               </p>
             </div>
           </div>
@@ -136,8 +142,8 @@ export const Navbar: React.FC<NavbarProps> = ({
               }`}
               title={
                 isCloudSynced
-                  ? `Sincronizado na Nuvem: ${user?.email}`
-                  : 'Modo Local. Clique para conectar sua conta Google e salvar na Nuvem Firestore'
+                  ? `${t('Sincronizado na Nuvem')}: ${user?.email}`
+                  : t('Modo Local. Clique para conectar sua conta Google e salvar na Nuvem Firestore')
               }
             >
               {isCloudSynced ? (
@@ -157,15 +163,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <CloudCheck className="w-3.5 h-3.5 text-emerald-400" />
                   )}
                   <span className="hidden md:inline max-w-[100px] truncate">
-                    {user?.displayName?.split(' ')[0] || 'Nuvem'}
+                    {user?.displayName?.split(' ')[0] || t('Nuvem')}
                   </span>
-                  <span className="md:hidden">Nuvem</span>
+                  <span className="md:hidden">{t('Nuvem')}</span>
                 </>
               ) : (
                 <>
                   <Cloud className="w-3.5 h-3.5 text-amber-400" />
-                  <span className="hidden sm:inline">Conectar Nuvem</span>
-                  <span className="sm:hidden">Nuvem</span>
+                  <span className="hidden sm:inline">{t('Conectar Nuvem')}</span>
+                  <span className="sm:hidden">{t('Nuvem')}</span>
                 </>
               )}
             </button>
@@ -179,33 +185,35 @@ export const Navbar: React.FC<NavbarProps> = ({
                   ? 'bg-gradient-to-r from-amber-500/20 via-yellow-500/20 to-amber-600/20 text-amber-300 border-amber-500/50 hover:bg-amber-500/30 shadow-xs shadow-amber-500/20'
                   : 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 text-slate-950 font-black shadow-md shadow-amber-500/20 hover:scale-[1.03] active:scale-[0.98]'
               }`}
-              title={isPro ? 'Plano PRO Ativo - Ver detalhes' : 'Faça upgrade para o FinFlow PRO'}
+              title={isPro ? t('header.proActiveMessage', 'Plano PRO Ativo') : t('header.upgradeToPro', 'Fazer Upgrade para PRO')}
             >
               <Crown className={`w-3.5 h-3.5 ${isPro ? 'text-amber-400' : 'text-slate-950'}`} />
-              <span className="hidden sm:inline">{isPro ? 'PRO ATIVO' : 'SEJA PRO'}</span>
-              <span className="sm:hidden">{isPro ? 'PRO' : 'PRO'}</span>
+              <span className="hidden sm:inline">{isPro ? t('header.proActive', 'PRO ATIVO') : t('header.bePro', 'SEJA PRO')}</span>
+              <span className="sm:hidden">{isPro ? 'PRO' : t('header.bePro', 'PRO')}</span>
             </button>
 
             {/* Smart Import Button */}
-
             <button
               onClick={onOpenSmartReader}
               className="inline-flex items-center gap-2 px-3 py-1.5 sm:px-4 sm:py-2 bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md shadow-indigo-900/30 transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
               <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
-              <span className="hidden xs:inline">Colar Extrato (IA)</span>
-              <span className="xs:hidden">Colar</span>
+              <span className="hidden xs:inline">{t('header.pasteStatement', 'Colar Extrato (IA)')}</span>
+              <span className="xs:hidden">{t('header.paste', 'Colar')}</span>
             </button>
+
+            {/* Language Selector (PT / EN / ES) */}
+            <LanguageSelector variant="navbar" />
 
             {/* Testes CRUD (3 Perfis) Direct Button - Apenas Administrador */}
             {isAdmin && (
               <button
                 onClick={() => setIsRoleCrudModalOpen(true)}
                 className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-indigo-500/10 hover:from-emerald-500/20 hover:to-indigo-500/20 text-emerald-300 border border-emerald-500/40 rounded-xl text-xs font-bold transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
-                title="Executar bateria de testes CRUD e RBAC para Usuário Comum, Administrador e Super Admin"
+                title={t('header.crudTests', 'Testes CRUD (3 Perfis)')}
               >
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                <span>Testes CRUD (3 Perfis)</span>
+                <span>{t('header.crudTests', 'Testes CRUD (3 Perfis)')}</span>
               </button>
             )}
 
@@ -219,18 +227,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-md font-black ring-2 ring-amber-400/40'
                     : 'bg-amber-500/15 text-amber-300 border-amber-500/40 hover:bg-amber-500/25'
                 }`}
-                title="Acessar Tabela de Usuários (Painel do Administrador)"
+                title={t('nav.users', 'Tabela de Usuários')}
               >
                 <Users className="w-4 h-4 text-amber-400" />
-                <span className="hidden sm:inline">Tabela de Usuários</span>
-                <span className="sm:hidden">Usuários</span>
+                <span className="hidden sm:inline">{t('nav.users', 'Tabela de Usuários')}</span>
+                <span className="sm:hidden">{t('nav.users', 'Users')}</span>
                 <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
                   Admin
                 </span>
               </button>
             )}
 
-            {/* Configurações (Engrenagem) Button for Admin */}
+            {/* Configurações (Engrenagem) Button */}
             <div className="relative" ref={menuRef}>
               <button
                 onClick={() => setShowSettingsMenu(!showSettingsMenu)}
@@ -239,10 +247,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? 'bg-indigo-600 text-white border-indigo-500 shadow-md'
                     : 'bg-slate-800 text-slate-300 hover:text-white hover:bg-slate-700 border-slate-700'
                 }`}
-                title="Configurações e Painel do Administrador"
+                title={t('header.settings', 'Configurações')}
               >
                 <Settings className={`w-4 h-4 ${showSettingsMenu ? 'animate-spin' : ''}`} />
-                <span className="hidden sm:inline">Configurações</span>
+                <span className="hidden sm:inline">{t('header.settings', 'Configurações')}</span>
                 {isAdmin && (
                   <span className="w-2 h-2 rounded-full bg-emerald-400 shadow-xs shadow-emerald-400" />
                 )}
@@ -256,10 +264,10 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <div className="flex items-center justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold text-white truncate">
-                          {user?.displayName || 'Usuário FinFlow'}
+                          {user?.displayName || t('Usuário FinFlow')}
                         </p>
                         <p className="text-[10px] text-slate-400 truncate">
-                          {user?.email || 'Nuvem Conectada'}
+                          {user?.email || t('Nuvem Conectada')}
                         </p>
                       </div>
                       <span
@@ -292,7 +300,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <div className="flex items-center gap-2.5">
                         <BellRing className="w-4 h-4 text-amber-400" />
-                        <span>Lembretes & Webhooks</span>
+                        <span>{t('Lembretes & Webhooks')}</span>
                       </div>
                       {urgentBillsCount > 0 ? (
                         <span className="px-1.5 py-0.5 rounded-full text-[10px] font-black bg-red-500 text-white">
@@ -318,7 +326,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <div className="flex items-center gap-2.5">
                         <Tag className="w-4 h-4 text-indigo-400" />
-                        <span>Categorias</span>
+                        <span>{t('Categorias')}</span>
                       </div>
                       {activeTab === 'categories' && <Check className="w-4 h-4 text-white" />}
                     </button>
@@ -336,7 +344,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <div className="flex items-center gap-2.5">
                         <ShieldAlert className="w-4 h-4 text-emerald-400" />
-                        <span>Auditoria & Segurança</span>
+                        <span>{t('Auditoria & Segurança')}</span>
                       </div>
                       {activeTab === 'security' && <Check className="w-4 h-4 text-white" />}
                     </button>
@@ -352,7 +360,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <div className="flex items-center gap-2.5">
                           <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                          <span>Bateria Testes CRUD (3 Perfis)</span>
+                          <span>{t('Bateria Testes CRUD (3 Perfis)')}</span>
                         </div>
                         <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
                           Admin
@@ -374,7 +382,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     >
                       <div className="flex items-center gap-2.5">
                         <Crown className="w-4 h-4 text-amber-400" />
-                        <span>Planos & Assinatura</span>
+                        <span>{t('Planos & Assinatura')}</span>
                       </div>
                       <span
                         className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded ${
@@ -402,7 +410,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       >
                         <div className="flex items-center gap-2.5">
                           <Users className="w-4 h-4 text-amber-400" />
-                          <span>Tabela de Usuários</span>
+                          <span>{t('Tabela de Usuários')}</span>
                         </div>
                         <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
                           Admin
@@ -411,24 +419,41 @@ export const Navbar: React.FC<NavbarProps> = ({
                     )}
 
                     {/* Suporte WhatsApp */}
-
                     <a
                       href={getWhatsAppUrl()}
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => setShowSettingsMenu(false)}
                       className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold text-emerald-400 bg-emerald-950/20 hover:bg-emerald-950/50 border border-emerald-500/30 transition-colors"
-                      title="Falar com Suporte ou Ajuda via WhatsApp"
+                      title={t('Suporte ou Ajuda')}
                     >
                       <div className="flex items-center gap-2.5">
                         <WhatsAppIcon className="w-4 h-4 text-emerald-400" />
-                        <span>Suporte / Ajuda</span>
+                        <span>{t('Suporte / Ajuda')}</span>
                       </div>
                       <span className="text-[10px] text-emerald-300 font-extrabold bg-emerald-500/20 px-2 py-0.5 rounded-full flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                         <span>WhatsApp</span>
                       </span>
                     </a>
+
+                    {/* Divulgar & Compartilhar App */}
+                    <button
+                      onClick={() => {
+                        setShowSettingsMenu(false);
+                        setIsShareModalOpen(true);
+                      }}
+                      className="w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-bold text-indigo-300 bg-indigo-950/30 hover:bg-indigo-900/50 border border-indigo-500/30 transition-colors cursor-pointer"
+                      title={t('Compartilhar & Divulgar')}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <Share2 className="w-4 h-4 text-indigo-400" />
+                        <span>{t('Compartilhar & Divulgar')}</span>
+                      </div>
+                      <span className="text-[10px] text-indigo-300 font-extrabold bg-indigo-500/20 px-2 py-0.5 rounded-full">
+                        Global
+                      </span>
+                    </button>
 
 
                     {/* Role Testing Quick Switcher - Apenas Administradores */}
@@ -437,7 +462,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         <p className="text-[10px] uppercase font-black text-slate-400 px-1 mb-1.5 flex items-center justify-between">
                           <span className="flex items-center gap-1">
                             <Shield className="w-3 h-3 text-amber-400" />
-                            <span>Alternar Perfil (Teste):</span>
+                            <span>{t('Alternar Perfil (Teste):')}</span>
                           </span>
                         </p>
                         <div className="grid grid-cols-3 gap-1">
@@ -452,7 +477,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                 : 'bg-slate-900/60 text-slate-300 border-slate-700 hover:bg-slate-700'
                             }`}
                           >
-                            Usuário
+                            {t('Usuário')}
                           </button>
                           <button
                             onClick={async () => {
@@ -465,7 +490,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                                 : 'bg-slate-900/60 text-slate-300 border-slate-700 hover:bg-slate-700'
                             }`}
                           >
-                            Admin
+                            {t('Admin')}
                           </button>
                           <button
                             onClick={async () => {
@@ -478,15 +503,22 @@ export const Navbar: React.FC<NavbarProps> = ({
                                 : 'bg-slate-900/60 text-slate-300 border-slate-700 hover:bg-slate-700'
                             }`}
                           >
-                            Super Admin
+                            {t('Super Admin')}
                           </button>
                         </div>
                       </div>
                     )}
 
+                    {/* Language Switcher in Dropdown */}
+                    <div className="pt-2 border-t border-slate-700/60 mt-1">
+                      <p className="text-[10px] uppercase font-black text-slate-400 px-1 mb-1.5 flex items-center justify-between">
+                        <span>{t('header.language', 'Idioma / Language')}:</span>
+                      </p>
+                      <LanguageSelector variant="compact" className="w-full justify-center" />
+                    </div>
+
                     {/* Logout Option */}
                     <div className="pt-1.5 border-t border-slate-700/60 mt-1">
-
                       <button
                         id="btn-navbar-logout"
                         onClick={async () => {
@@ -496,7 +528,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                         className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-bold text-rose-400 hover:bg-rose-950/40 rounded-xl transition-colors cursor-pointer"
                       >
                         <LogOut className="w-4 h-4 text-rose-400" />
-                        <span>Sair da Conta (Logout)</span>
+                        <span>{t('header.logout', 'Sair da Conta (Logout)')}</span>
                       </button>
                     </div>
                   </div>
@@ -508,7 +540,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             <button
               onClick={onResetData}
               className="p-2 text-slate-400 hover:text-slate-200 bg-slate-800/80 hover:bg-slate-800 rounded-xl transition-colors border border-slate-700/60"
-              title="Restaurar Dados Iniciais de Exemplo"
+              title={t('Restaurar Dados Iniciais de Exemplo')}
             >
               <RotateCcw className="w-4 h-4" />
             </button>
@@ -555,6 +587,12 @@ export const Navbar: React.FC<NavbarProps> = ({
           onClose={() => setIsRoleCrudModalOpen(false)}
         />
       )}
+
+      {/* Global Share Modal */}
+      <ShareModal
+        isOpen={isShareModalOpen}
+        onClose={() => setIsShareModalOpen(false)}
+      />
     </header>
   );
 };

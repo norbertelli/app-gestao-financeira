@@ -116,7 +116,7 @@ export const SUBSCRIPTION_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = 
       'Economia de R$ 128,90 comparado ao mensal',
       'Preço equivalente a apenas R$ 29,15/mês',
       'Acesso antecipado a novas automações e IAs',
-      'Backup automático em nuvem Firestore prioritário',
+      'Backup automático em nuvem PostgreSQL prioritário',
       'Suporte VIP Direto no WhatsApp com tempo de resposta garantido',
     ],
     limits: {

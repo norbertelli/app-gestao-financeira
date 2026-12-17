@@ -48,6 +48,9 @@ export const getUpcomingBillsAlerts = (
     .map((p) => {
       const daysLeft = calculateDaysDifference(p.dueDate, todayStr);
       const isOverdue = daysLeft < 0;
+      const isDebtLinked =
+        Boolean(p.installmentGroupId?.startsWith('debt_link:')) ||
+        p.id.startsWith('debt_auto_');
       return {
         id: p.id,
         description: p.description,
@@ -57,15 +60,16 @@ export const getUpcomingBillsAlerts = (
         daysLeft,
         isOverdue,
         notes: p.notes,
+        _effectiveAnticipation: isDebtLinked ? Math.max(anticipation, 5) : anticipation,
       };
     })
     .filter((item) => {
       if (item.isOverdue) {
         return settings.alertOverdue !== false;
       }
-      // Due in less than or equal to anticipation days (e.g. <= 3 days)
-      return item.daysLeft <= anticipation;
+      return item.daysLeft <= item._effectiveAnticipation;
     })
+    .map(({ _effectiveAnticipation: _ignored, ...rest }) => rest)
     .sort((a, b) => a.daysLeft - b.daysLeft);
 };
 

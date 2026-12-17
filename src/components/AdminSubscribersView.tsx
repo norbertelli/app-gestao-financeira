@@ -26,6 +26,7 @@ import {
   Download,
   Shield,
   UserCog,
+  RotateCcw,
 } from 'lucide-react';
 import {
   SubscriberUser,
@@ -37,6 +38,8 @@ import {
   deleteSubscriber,
   getWhatsAppDirectUrl,
 } from '../services/adminService';
+import { zeroUserFinancialData } from '../services/firebase';
+import { useLanguage } from '../context/LanguageContext';
 import {
   SubscriptionPlanId,
   SUBSCRIPTION_PLANS,
@@ -46,6 +49,7 @@ import { WhatsAppIcon } from './WhatsAppSupport';
 import { ProBadge } from './ProBadge';
 
 export const AdminSubscribersView: React.FC = () => {
+  const { t } = useLanguage();
   const [subscribers, setSubscribers] = useState<SubscriberUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -59,6 +63,8 @@ export const AdminSubscribersView: React.FC = () => {
   const [editingPhoneUser, setEditingPhoneUser] = useState<SubscriberUser | null>(null);
   const [newPhoneInput, setNewPhoneInput] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [userToReset, setUserToReset] = useState<SubscriberUser | null>(null);
+  const [isResetting, setIsResetting] = useState(false);
 
   // New User Creation Modal
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -177,6 +183,21 @@ export const AdminSubscribersView: React.FC = () => {
       await deleteSubscriber(userToDelete.userId);
       setSubscribers((prev) => prev.filter((s) => s.userId !== userToDelete.userId));
       showToast(`Usuário removido com sucesso.`);
+    }
+  };
+
+  const handleConfirmZeroUser = async () => {
+    if (!userToReset) return;
+    setIsResetting(true);
+    try {
+      await zeroUserFinancialData(userToReset.userId);
+      showToast(t('Dados zerados com sucesso!'));
+      setUserToReset(null);
+    } catch (err) {
+      console.error(err);
+      showToast(t('Erro ao limpar dados'));
+    } finally {
+      setIsResetting(false);
     }
   };
 
@@ -598,6 +619,15 @@ export const AdminSubscribersView: React.FC = () => {
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
 
+                          {/* Zero / Reset User Financial Data Button */}
+                          <button
+                            onClick={() => setUserToReset(sub)}
+                            className="p-1.5 bg-slate-800 hover:bg-amber-950/60 text-slate-400 hover:text-amber-300 rounded-xl border border-slate-700 transition-colors cursor-pointer"
+                            title={t('Zerar Dados do Usuário')}
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                          </button>
+
                           {/* Delete Button */}
                           <button
                             onClick={() => handleDeleteUser(sub)}
@@ -862,6 +892,47 @@ export const AdminSubscribersView: React.FC = () => {
                 className="py-2 px-4 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow-md cursor-pointer"
               >
                 Salvar Telefone
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirm Zero / Reset User Financial Data */}
+      {userToReset && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-slate-900 border border-slate-700 rounded-3xl p-6 max-w-md w-full shadow-2xl text-slate-100 space-y-4">
+            <div className="flex items-center gap-3 text-amber-400">
+              <div className="p-3 bg-amber-500/20 border border-amber-500/30 rounded-2xl">
+                <RotateCcw className="w-6 h-6 text-amber-400" />
+              </div>
+              <div>
+                <h3 className="text-lg font-black">{t('Zerar Dados do Usuário')}</h3>
+                <p className="text-xs text-amber-300 font-semibold">{userToReset.displayName} ({userToReset.email})</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              {t('Tem certeza que deseja zerar todas as contas, cartões, extratos e dívidas deste usuário?')} {t('Operação irreversível')}
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-800">
+              <button
+                type="button"
+                disabled={isResetting}
+                onClick={() => setUserToReset(null)}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              >
+                {t('Cancelar')}
+              </button>
+              <button
+                type="button"
+                disabled={isResetting}
+                onClick={handleConfirmZeroUser}
+                className="px-4 py-2 bg-amber-600 hover:bg-amber-500 active:bg-amber-700 text-slate-950 font-black rounded-xl text-xs shadow-md shadow-amber-950/40 transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <RotateCcw className={`w-3.5 h-3.5 ${isResetting ? 'animate-spin' : ''}`} />
+                <span>{isResetting ? t('Salvando...') : t('Confirmar Limpeza')}</span>
               </button>
             </div>
           </div>

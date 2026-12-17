@@ -11,19 +11,17 @@ import {
 } from '../types';
 import { INITIAL_CATEGORIES } from '../data/initialData';
 import {
-  formatCurrency,
-  formatDateBR,
   calculateAccountFinalBalance,
   calculateCardCurrentInvoice,
   calculateInvestmentCurrentBalance,
   getCurrentYearMonth,
-  formatMonthBR,
 } from '../utils/financeUtils';
 import {
   exportBankStatementToPDF,
   exportBankStatementToExcel,
 } from '../utils/exportUtils';
 import { ExportDropdown } from './ExportDropdown';
+import { useLanguage } from '../context/LanguageContext';
 import {
   X,
   CheckCircle2,
@@ -76,6 +74,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
   onAddInvestmentTx,
   onDeleteInvestmentTx,
 }) => {
+  const { t, formatMoney, formatDate, formatMonth } = useLanguage();
   if (!isOpen) return null;
 
   const activeCategories = categories && categories.length > 0 ? categories : INITIAL_CATEGORIES;
@@ -102,7 +101,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
 
   if (entityType === 'bank' && bankAccount) {
     title = `${bankAccount.bankName} (Banco ${bankAccount.bankCode})`;
-    subtitle = `Agência ${bankAccount.agency} | Conta ${bankAccount.accountNumber} - Extrato Completo`;
+    subtitle = `Ag: ${bankAccount.agency} | CC: ${bankAccount.accountNumber} - ${t('Extrato')}`;
     entityColor = bankAccount.color || '#0038A8';
     initialBal = bankAccount.initialBalance;
 
@@ -113,7 +112,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
     totalDebits = txs.filter((t) => t.amount < 0).reduce((sum, t) => sum + Math.abs(t.amount), 0);
   } else if (entityType === 'card' && creditCard) {
     title = creditCard.name;
-    subtitle = `Cartão ${creditCard.brand.toUpperCase()} ****${creditCard.lastFourDigits} | Melhor Dia: ${creditCard.closingDay} | Vencimento: Dia ${creditCard.dueDay}`;
+    subtitle = `${t('Cartão')} ${creditCard.brand.toUpperCase()} ****${creditCard.lastFourDigits} | ${t('cards.closingDay', 'Melhor Dia')}: ${creditCard.closingDay} | ${t('cards.dueDay', 'Vencimento')}: ${t('Dia')} ${creditCard.dueDay}`;
     entityColor = creditCard.color || '#820AD1';
     initialBal = 0; // Card invoice balance
 
@@ -122,7 +121,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
     totalDebits = cardTxs.reduce((sum, t) => sum + Math.abs(t.amount), 0);
   } else if (entityType === 'investment' && investment) {
     title = `${investment.assetName} - ${investment.institution}`;
-    subtitle = `Investimento (${investment.assetType}) | Aporte/Saldo Inicial: ${formatCurrency(investment.initialBalance)}`;
+    subtitle = `${t('Investimento')} (${t(investment.assetType)}) | ${t('Aporte Inicial')}: ${formatMoney(investment.initialBalance)}`;
     entityColor = investment.color || '#E53935';
     initialBal = investment.initialBalance;
 
@@ -188,7 +187,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
               {entityType === 'card' && <CardIcon className="w-3.5 h-3.5" />}
               {entityType === 'investment' && <TrendingUp className="w-3.5 h-3.5" />}
               <span>
-                {entityType === 'bank' ? 'Conferência de Conta Bancária' : entityType === 'card' ? 'Fatura / Extrato do Cartão' : 'Movimentação do Investimento'}
+                {entityType === 'bank' ? t('Conferência de Conta Bancária') : entityType === 'card' ? t('Fatura / Extrato do Cartão') : t('Movimentação do Investimento')}
               </span>
             </div>
             <h2 className="text-2xl font-bold">{title}</h2>
@@ -198,7 +197,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
           <button
             onClick={onClose}
             className="p-2 bg-white/20 hover:bg-white/30 rounded-full transition-colors text-white z-10"
-            title="Fechar"
+            title={t('common.cancel', 'Fechar')}
           >
             <X className="w-5 h-5" />
           </button>
@@ -209,16 +208,16 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 text-center sm:text-left">
             {entityType !== 'card' && (
               <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-                <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">Saldo Inicial</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">{t('accounts.initialBalance', 'Saldo Inicial')}</span>
                 <span className="text-lg font-bold text-slate-800 dark:text-slate-100">
-                  {formatCurrency(initialBal)}
+                  {formatMoney(initialBal)}
                 </span>
               </div>
             )}
 
             {entityType === 'card' && (
               <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-                <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">Mês da Fatura</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 block font-medium">{t('Mês da Fatura')}</span>
                 <input
                   type="month"
                   value={selectedMonth}
@@ -229,18 +228,18 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
             )}
 
             <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-              <span className="text-xs text-emerald-600 dark:text-emerald-400 block font-medium">Total Entradas</span>
+              <span className="text-xs text-emerald-600 dark:text-emerald-400 block font-medium">{t('Total Entradas')}</span>
               <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 justify-center sm:justify-start">
                 <ArrowUpRight className="w-4 h-4" />
-                {formatCurrency(totalCredits)}
+                {formatMoney(totalCredits)}
               </span>
             </div>
 
             <div className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xs">
-              <span className="text-xs text-rose-600 dark:text-rose-400 block font-medium">Total Saídas / Gastos</span>
+              <span className="text-xs text-rose-600 dark:text-rose-400 block font-medium">{t('Total Saídas / Gastos')}</span>
               <span className="text-lg font-bold text-rose-600 dark:text-rose-400 flex items-center gap-1 justify-center sm:justify-start">
                 <ArrowDownRight className="w-4 h-4" />
-                {formatCurrency(totalDebits)}
+                {formatMoney(totalDebits)}
               </span>
             </div>
 
@@ -260,7 +259,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
               }`}>
                 <CheckCircle2 className={`w-4 h-4 ${entityType === 'card' || finalBal < 0 ? 'text-red-600' : 'text-emerald-600'}`} />
                 <span>
-                  {entityType === 'card' ? 'Valor da Fatura' : 'Saldo Final Calculado'}
+                  {entityType === 'card' ? t('Valor da Fatura') : t('Saldo Final Calculado')}
                 </span>
               </div>
               <span className={`text-xl font-black mt-0.5 block ${
@@ -270,7 +269,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
                   ? 'text-red-600 dark:text-red-400 font-bold'
                   : 'text-emerald-800 dark:text-emerald-200'
               }`}>
-                {entityType === 'card' ? `-${formatCurrency(finalBal)}` : formatCurrency(finalBal)}
+                {entityType === 'card' ? `-${formatMoney(finalBal)}` : formatMoney(finalBal)}
               </span>
             </div>
           </div>
@@ -283,7 +282,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
                 type="text"
-                placeholder="Buscar por descrição..."
+                placeholder={t('Buscar por descrição...')}
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-9 pr-3 py-1.5 text-sm bg-slate-100 dark:bg-slate-800 rounded-lg border border-transparent focus:border-indigo-500 focus:bg-white dark:focus:bg-slate-900 outline-none transition-all"
@@ -295,10 +294,10 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
               onChange={(e) => setSelectedCategory(e.target.value)}
               className="py-1.5 px-3 text-sm bg-slate-100 dark:bg-slate-800 rounded-lg border border-transparent focus:border-indigo-500 text-slate-700 dark:text-slate-200 outline-none font-medium"
             >
-              <option value="all">Todas as Categorias</option>
+              <option value="all">{t('Todas as Categorias')}</option>
               {activeCategories.map((cat) => (
                 <option key={cat.id} value={cat.name}>
-                  {cat.name}
+                  {t(cat.name)}
                 </option>
               ))}
             </select>
@@ -376,7 +375,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
                     'csv'
                   );
                 }}
-                label="Exportar"
+                label={t('common.export', 'Exportar')}
               />
             )}
 
@@ -385,7 +384,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-medium transition-colors shadow-2xs"
             >
               <Plus className="w-4 h-4" />
-              <span>{showAddForm ? 'Cancelar' : 'Novo Lançamento'}</span>
+              <span>{showAddForm ? t('common.cancel', 'Cancelar') : t('Novo Lançamento')}</span>
             </button>
           </div>
         </div>
@@ -394,7 +393,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
         {showAddForm && (
           <form onSubmit={handleCreateTransaction} className="p-4 bg-indigo-50/70 dark:bg-indigo-950/30 border-b border-indigo-200 dark:border-indigo-900 grid grid-cols-1 sm:grid-cols-6 gap-3">
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Data</label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">{t('common.date', 'Data')}</label>
               <input
                 type="date"
                 value={newDate}
@@ -404,10 +403,10 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Descrição</label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">{t('common.description', 'Descrição')}</label>
               <input
                 type="text"
-                placeholder="Ex: Compra Mercado"
+                placeholder={t('Ex: Compra Mercado', 'Ex: Compra Mercado')}
                 value={newDesc}
                 onChange={(e) => setNewDesc(e.target.value)}
                 required
@@ -415,7 +414,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Categoria</label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">{t('common.category', 'Categoria')}</label>
               <select
                 value={newCategory}
                 onChange={(e) => setNewCategory(e.target.value)}
@@ -423,17 +422,17 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
               >
                 {activeCategories.map((cat) => (
                   <option key={cat.id} value={cat.name}>
-                    {cat.name}
+                    {t(cat.name)}
                   </option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">Valor (R$)</label>
+              <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1">{t('common.amount', 'Valor')}</label>
               <input
                 type="number"
                 step="0.01"
-                placeholder="Ex: -150.00 ou 500"
+                placeholder="Ex: -150.00"
                 value={newAmount}
                 onChange={(e) => setNewAmount(e.target.value)}
                 required
@@ -445,7 +444,7 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
                 type="submit"
                 className="w-full py-1.5 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm rounded shadow-2xs transition-colors"
               >
-                Salvar
+                {t('common.save', 'Salvar')}
               </button>
             </div>
           </form>
@@ -488,14 +487,14 @@ export const StatementAuditModal: React.FC<StatementAuditModalProps> = ({
         <div className="p-4 bg-slate-50 dark:bg-slate-800/80 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
           <div className="flex items-center gap-1.5">
             <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-            <span>Conferência de extrato sincronizada com Saldo Inicial</span>
+            <span>{t('Conferência de extrato sincronizada com Saldo Inicial')}</span>
           </div>
 
           <button
             onClick={onClose}
             className="px-4 py-2 bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 rounded-lg font-medium transition-colors"
           >
-            Fechar Extrato
+            {t('Fechar Extrato')}
           </button>
         </div>
       </div>
@@ -517,6 +516,7 @@ function BankStatementList({
   categoryFilter: string;
   onDelete?: (id: EntityId) => void;
 }) {
+  const { t, formatMoney, formatDate } = useLanguage();
   const filtered = transactions
     .filter((t) => t.accountId === account.id)
     .filter((t) => t.description.toLowerCase().includes(searchTerm.toLowerCase()))
@@ -527,8 +527,8 @@ function BankStatementList({
     return (
       <div className="text-center py-12 text-slate-500 dark:text-slate-400">
         <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-60" />
-        <p className="font-medium">Nenhum lançamento encontrado no extrato.</p>
-        <p className="text-xs opacity-75 mt-0.5">Utilize o leitor de extratos ou adicione um novo lançamento.</p>
+        <p className="font-medium">{t('Nenhum lançamento encontrado no extrato.')}</p>
+        <p className="text-xs opacity-75 mt-0.5">{t('Utilize o leitor de extratos ou adicione um novo lançamento.')}</p>
       </div>
     );
   }
@@ -538,44 +538,63 @@ function BankStatementList({
       <table className="w-full text-left border-collapse text-sm">
         <thead className="sticky top-0 bg-white dark:bg-slate-900 z-10 shadow-2xs">
           <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-            <th className="py-3 px-3">Data</th>
-            <th className="py-3 px-3">Descrição</th>
-            <th className="py-3 px-3">Tipo</th>
-            <th className="py-3 px-3">Categoria</th>
-            <th className="py-3 px-3 text-right">Valor</th>
-            <th className="py-3 px-3 text-center">Ações</th>
+            <th className="py-3 px-3">{t('common.date', 'Data')}</th>
+            <th className="py-3 px-3">{t('common.description', 'Descrição')}</th>
+            <th className="py-3 px-3">{t('Tipo')}</th>
+            <th className="py-3 px-3">{t('common.category', 'Categoria')}</th>
+            <th className="py-3 px-3 text-right">{t('common.amount', 'Valor')}</th>
+            <th className="py-3 px-3 text-center">{t('Ações')}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {filtered.map((t) => {
-            const isIncome = t.amount > 0;
+          {filtered.map((tItem) => {
+            const isIncome = tItem.amount > 0;
             return (
-              <tr key={t.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+              <tr key={tItem.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                 <td className="py-2.5 px-3 font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                  {formatDateBR(t.date)}
+                  {formatDate(tItem.date)}
                 </td>
                 <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-100">
-                  {t.description}
+                  {tItem.description}
+                  {(tItem.amount === 0 || tItem.description.toLowerCase().includes('saldo do dia')) && (
+                    <span className="ml-2 px-1.5 py-0.5 text-[10px] bg-slate-100 dark:bg-slate-800 text-slate-500 rounded font-semibold border border-slate-200 dark:border-slate-700">
+                      {t('Informativo')}
+                    </span>
+                  )}
                 </td>
                 <td className="py-2.5 px-3">
                   <span className="px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
-                    {t.type}
+                    {t(tItem.type)}
                   </span>
                 </td>
                 <td className="py-2.5 px-3">
                   <span className="px-2 py-0.5 rounded text-xs font-medium bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
-                    {t.category}
+                    {t(tItem.category)}
                   </span>
                 </td>
-                <td className={`py-2.5 px-3 text-right font-bold whitespace-nowrap ${isIncome ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-500 font-bold'}`}>
-                  {isIncome ? `+${formatCurrency(t.amount)}` : formatCurrency(t.amount)}
+                <td className={`py-2.5 px-3 text-right font-bold whitespace-nowrap ${
+                  tItem.amount === 0
+                    ? 'text-slate-500 dark:text-slate-400'
+                    : isIncome
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-red-600 dark:text-red-500 font-bold'
+                }`}>
+                  {tItem.amount === 0 ? (
+                    <span className="inline-flex items-center gap-1 text-xs text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded">
+                      {formatMoney(0)} <span className="text-[10px] text-slate-400">({t('Informativo')})</span>
+                    </span>
+                  ) : isIncome ? (
+                    `+${formatMoney(tItem.amount)}`
+                  ) : (
+                    formatMoney(tItem.amount)
+                  )}
                 </td>
                 <td className="py-2.5 px-3 text-center">
                   {onDelete && (
                     <button
-                      onClick={() => onDelete(t.id)}
+                      onClick={() => onDelete(tItem.id)}
                       className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-                      title="Excluir lançamento"
+                      title={t('Excluir lançamento')}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -606,6 +625,7 @@ function CardStatementList({
   categoryFilter: string;
   onDelete?: (id: EntityId) => void;
 }) {
+  const { t, formatMoney, formatDate, formatMonth } = useLanguage();
   const filtered = transactions
     .filter((t) => t.cardId === card.id && t.invoiceMonth === selectedMonth)
     .filter((t) => t.description.toLowerCase().includes(searchTerm.toLowerCase()))
@@ -616,8 +636,8 @@ function CardStatementList({
     return (
       <div className="text-center py-12 text-slate-500 dark:text-slate-400">
         <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-60" />
-        <p className="font-medium">Nenhum lançamento nesta fatura ({formatMonthBR(selectedMonth)}).</p>
-        <p className="text-xs opacity-75 mt-0.5">Selecione outro mês para visualizar faturas futuras ou passadas.</p>
+        <p className="font-medium">{t('Nenhum lançamento nesta fatura')} ({formatMonth(selectedMonth)}).</p>
+        <p className="text-xs opacity-75 mt-0.5">{t('Selecione outro mês para visualizar faturas futuras ou passadas.')}</p>
       </div>
     );
   }
@@ -627,46 +647,46 @@ function CardStatementList({
       <table className="w-full text-left border-collapse text-sm">
         <thead className="sticky top-0 bg-white dark:bg-slate-900 z-10 shadow-2xs">
           <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-            <th className="py-3 px-3">Data Parcela</th>
-            <th className="py-3 px-3">Data Compra</th>
-            <th className="py-3 px-3">Descrição</th>
-            <th className="py-3 px-3">Parcela</th>
-            <th className="py-3 px-3">Categoria</th>
-            <th className="py-3 px-3 text-right">Valor Na Fatura</th>
-            <th className="py-3 px-3 text-center">Ações</th>
+            <th className="py-3 px-3">{t('Data Parcela')}</th>
+            <th className="py-3 px-3">{t('Data Compra')}</th>
+            <th className="py-3 px-3">{t('common.description', 'Descrição')}</th>
+            <th className="py-3 px-3">{t('common.installments', 'Parcela')}</th>
+            <th className="py-3 px-3">{t('common.category', 'Categoria')}</th>
+            <th className="py-3 px-3 text-right">{t('Valor Na Fatura')}</th>
+            <th className="py-3 px-3 text-center">{t('Ações')}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {filtered.map((t) => (
-            <tr key={t.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+          {filtered.map((tItem) => (
+            <tr key={tItem.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
               <td className="py-2.5 px-3 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                {formatDateBR(t.date)}
+                {formatDate(tItem.date)}
               </td>
               <td className="py-2.5 px-3 font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap text-xs">
-                {t.purchaseDate ? formatDateBR(t.purchaseDate) : formatDateBR(t.date)}
+                {tItem.purchaseDate ? formatDate(tItem.purchaseDate) : formatDate(tItem.date)}
               </td>
               <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-100">
-                {t.description}
+                {tItem.description}
               </td>
               <td className="py-2.5 px-3 whitespace-nowrap">
                 <span className="px-2 py-0.5 rounded text-xs font-semibold bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300 border border-amber-200/50">
-                  {t.currentInstallment}/{t.totalInstallments}
+                  {tItem.currentInstallment}/{tItem.totalInstallments}
                 </span>
               </td>
               <td className="py-2.5 px-3">
                 <span className="px-2 py-0.5 rounded text-xs font-medium bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
-                  {t.category}
+                  {t(tItem.category)}
                 </span>
               </td>
               <td className="py-2.5 px-3 text-right font-bold text-slate-800 dark:text-slate-200 whitespace-nowrap">
-                {formatCurrency(t.amount)}
+                {formatMoney(tItem.amount)}
               </td>
               <td className="py-2.5 px-3 text-center">
                 {onDelete && (
                   <button
-                    onClick={() => onDelete(t.id)}
+                    onClick={() => onDelete(tItem.id)}
                     className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-                    title="Excluir lançamento"
+                    title={t('Excluir lançamento')}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -692,6 +712,7 @@ function InvestmentStatementList({
   searchTerm: string;
   onDelete?: (id: EntityId) => void;
 }) {
+  const { t, formatMoney, formatDate } = useLanguage();
   const filtered = transactions
     .filter((t) => t.investmentId === investment.id)
     .filter((t) => (t.notes || '').toLowerCase().includes(searchTerm.toLowerCase()))
@@ -701,8 +722,8 @@ function InvestmentStatementList({
     return (
       <div className="text-center py-12 text-slate-500 dark:text-slate-400">
         <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-60" />
-        <p className="font-medium">Nenhuma movimentação registrada para este investimento.</p>
-        <p className="text-xs opacity-75 mt-0.5">Registre aportes, resgates ou rendimentos recebidos.</p>
+        <p className="font-medium">{t('Nenhuma movimentação registrada para este investimento.')}</p>
+        <p className="text-xs opacity-75 mt-0.5">{t('Registre aportes, resgates ou rendimentos recebidos.')}</p>
       </div>
     );
   }
@@ -712,38 +733,38 @@ function InvestmentStatementList({
       <table className="w-full text-left border-collapse text-sm">
         <thead className="sticky top-0 bg-white dark:bg-slate-900 z-10 shadow-2xs">
           <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-            <th className="py-3 px-3">Data</th>
-            <th className="py-3 px-3">Tipo de Movimentação</th>
-            <th className="py-3 px-3">Observações</th>
-            <th className="py-3 px-3 text-right">Valor</th>
-            <th className="py-3 px-3 text-center">Ações</th>
+            <th className="py-3 px-3">{t('common.date', 'Data')}</th>
+            <th className="py-3 px-3">{t('Tipo de Movimentação')}</th>
+            <th className="py-3 px-3">{t('Observações')}</th>
+            <th className="py-3 px-3 text-right">{t('common.amount', 'Valor')}</th>
+            <th className="py-3 px-3 text-center">{t('Ações')}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {filtered.map((t) => {
-            const isPositive = t.amount >= 0;
+          {filtered.map((tItem) => {
+            const isPositive = tItem.amount >= 0;
             return (
-              <tr key={t.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
+              <tr key={tItem.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors">
                 <td className="py-2.5 px-3 font-medium text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                  {formatDateBR(t.date)}
+                  {formatDate(tItem.date)}
                 </td>
                 <td className="py-2.5 px-3">
-                  <span className={`px-2 py-0.5 rounded text-xs font-semibold ${t.type === 'Rendimento' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : t.type === 'Aporte' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' : 'bg-amber-100 text-amber-800'}`}>
-                    {t.type}
+                  <span className={`px-2 py-0.5 rounded text-xs font-semibold ${tItem.type === 'Rendimento' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' : tItem.type === 'Aporte' ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' : 'bg-amber-100 text-amber-800'}`}>
+                    {t(tItem.type)}
                   </span>
                 </td>
                 <td className="py-2.5 px-3 font-medium text-slate-800 dark:text-slate-100">
-                  {t.notes || '-'}
+                  {tItem.notes || '-'}
                 </td>
                 <td className={`py-2.5 px-3 text-right font-bold whitespace-nowrap ${isPositive ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}`}>
-                  {isPositive ? `+${formatCurrency(t.amount)}` : formatCurrency(t.amount)}
+                  {isPositive ? `+${formatMoney(tItem.amount)}` : formatMoney(tItem.amount)}
                 </td>
                 <td className="py-2.5 px-3 text-center">
                   {onDelete && (
                     <button
-                      onClick={() => onDelete(t.id)}
+                      onClick={() => onDelete(tItem.id)}
                       className="p-1 text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 transition-colors"
-                      title="Excluir lançamento"
+                      title={t('Excluir lançamento')}
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>

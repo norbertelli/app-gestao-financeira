@@ -161,6 +161,7 @@ export const exportBankStatementToPDF = (options: BankStatementExportOptions) =>
     .sort((a, b) => b.date.localeCompare(a.date))
     .map((t) => [
       formatDateBR(t.date),
+      t.totalInstallments && t.totalInstallments > 1 ? `${t.currentInstallment || 1}/${t.totalInstallments}` : '1/1',
       t.description,
       t.type || 'PIX',
       t.category || 'Outros',
@@ -169,8 +170,8 @@ export const exportBankStatementToPDF = (options: BankStatementExportOptions) =>
 
   autoTable(doc, {
     startY: cardY + cardH + 6,
-    head: [['Data', 'Descrição do Lançamento', 'Tipo', 'Categoria', 'Valor (R$)']],
-    body: tableData.length > 0 ? tableData : [['-', 'Nenhum lançamento no filtro selecionado', '-', '-', '-']],
+    head: [['Data', 'Parcela', 'Descrição do Lançamento', 'Tipo', 'Categoria', 'Valor (R$)']],
+    body: tableData.length > 0 ? tableData : [['-', '-', 'Nenhum lançamento no filtro selecionado', '-', '-', '-']],
     theme: 'striped',
     headStyles: {
       fillColor: [30, 41, 59],
@@ -185,14 +186,15 @@ export const exportBankStatementToPDF = (options: BankStatementExportOptions) =>
       textColor: [30, 41, 59],
     },
     columnStyles: {
-      0: { cellWidth: 24, halign: 'center' },
-      1: { cellWidth: 'auto' },
-      2: { cellWidth: 26, halign: 'center' },
-      3: { cellWidth: 32 },
-      4: { cellWidth: 32, halign: 'right', fontStyle: 'bold' },
+      0: { cellWidth: 22, halign: 'center' },
+      1: { cellWidth: 16, halign: 'center', fontStyle: 'bold' },
+      2: { cellWidth: 'auto' },
+      3: { cellWidth: 22, halign: 'center' },
+      4: { cellWidth: 28 },
+      5: { cellWidth: 28, halign: 'right', fontStyle: 'bold' },
     },
     didParseCell: (data) => {
-      if (data.section === 'body' && data.column.index === 4) {
+      if (data.section === 'body' && data.column.index === 5) {
         const rawText = String(data.cell.raw);
         if (rawText.startsWith('+')) {
           data.cell.styles.textColor = [5, 150, 105]; // emerald-600
@@ -256,7 +258,7 @@ export const exportBankStatementToExcel = (
     [initialBalance, totalIncomes, -totalExpenses, calcFinal, transactions.length],
     [],
     ['--- HISTÓRICO DE LANÇAMENTOS ---'],
-    ['ID Lançamento', 'Data', 'Descrição', 'Tipo de Operação', 'Categoria', 'Valor (R$)', 'Status'],
+    ['ID Lançamento', 'Data', 'Parcela', 'Descrição', 'Tipo de Operação', 'Categoria', 'Valor (R$)', 'Status'],
   ];
 
   // Add transaction rows
@@ -265,6 +267,7 @@ export const exportBankStatementToExcel = (
     rows.push([
       t.id,
       formatDateBR(t.date),
+      t.totalInstallments && t.totalInstallments > 1 ? `${t.currentInstallment || 1}/${t.totalInstallments}` : '1/1',
       t.description,
       t.type || 'PIX',
       t.category || 'Outros',
@@ -280,6 +283,7 @@ export const exportBankStatementToExcel = (
   ws['!cols'] = [
     { wch: 18 },
     { wch: 14 },
+    { wch: 12 },
     { wch: 35 },
     { wch: 18 },
     { wch: 22 },
@@ -413,6 +417,7 @@ export const exportFuturePaymentsToPDF = (options: FuturePaymentsExportOptions) 
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
     .map((p) => [
       formatDateBR(p.dueDate),
+      p.totalInstallments && p.totalInstallments > 1 ? `${p.currentInstallment || 1}/${p.totalInstallments}` : '1/1',
       p.description,
       p.category || 'Outros',
       p.status,
@@ -422,8 +427,8 @@ export const exportFuturePaymentsToPDF = (options: FuturePaymentsExportOptions) 
 
   autoTable(doc, {
     startY: cardY + cardH + 6,
-    head: [['Vencimento', 'Descrição da Conta', 'Categoria', 'Status', 'Observações', 'Valor (R$)']],
-    body: tableData.length > 0 ? tableData : [['-', 'Nenhum pagamento correspondente aos filtros', '-', '-', '-', '-']],
+    head: [['Vencimento', 'Parcela', 'Descrição da Conta', 'Categoria', 'Status', 'Observações', 'Valor (R$)']],
+    body: tableData.length > 0 ? tableData : [['-', '-', 'Nenhum pagamento correspondente aos filtros', '-', '-', '-', '-']],
     theme: 'striped',
     headStyles: {
       fillColor: [30, 41, 59],
@@ -438,15 +443,16 @@ export const exportFuturePaymentsToPDF = (options: FuturePaymentsExportOptions) 
       textColor: [30, 41, 59],
     },
     columnStyles: {
-      0: { cellWidth: 24, halign: 'center' },
-      1: { cellWidth: 'auto' },
-      2: { cellWidth: 26 },
-      3: { cellWidth: 24, halign: 'center', fontStyle: 'bold' },
-      4: { cellWidth: 32 },
-      5: { cellWidth: 28, halign: 'right', fontStyle: 'bold' },
+      0: { cellWidth: 22, halign: 'center' },
+      1: { cellWidth: 16, halign: 'center', fontStyle: 'bold' },
+      2: { cellWidth: 'auto' },
+      3: { cellWidth: 24 },
+      4: { cellWidth: 22, halign: 'center', fontStyle: 'bold' },
+      5: { cellWidth: 28 },
+      6: { cellWidth: 26, halign: 'right', fontStyle: 'bold' },
     },
     didParseCell: (data) => {
-      if (data.section === 'body' && data.column.index === 3) {
+      if (data.section === 'body' && data.column.index === 4) {
         const st = String(data.cell.raw);
         if (st === 'Pendente') {
           data.cell.styles.textColor = [220, 38, 38]; // Red
@@ -505,7 +511,7 @@ export const exportFuturePaymentsToExcel = (
     [totalPending, totalOpen, totalUnpaid, totalPaid, payments.length],
     [],
     ['--- HISTÓRICO DE COMPROMISSOS E CONTAS ---'],
-    ['ID Pagamento', 'Data Vencimento', 'Descrição da Conta', 'Categoria', 'Status', 'Observações', 'Valor Previsto (R$)'],
+    ['ID Pagamento', 'Data Vencimento', 'Parcela', 'Descrição da Conta', 'Categoria', 'Status', 'Observações', 'Valor Previsto (R$)'],
   ];
 
   const sortedPayments = payments.slice().sort((a, b) => a.dueDate.localeCompare(b.dueDate));
@@ -513,6 +519,7 @@ export const exportFuturePaymentsToExcel = (
     rows.push([
       p.id,
       formatDateBR(p.dueDate),
+      p.totalInstallments && p.totalInstallments > 1 ? `${p.currentInstallment || 1}/${p.totalInstallments}` : '1/1',
       p.description,
       p.category || 'Outros',
       p.status,
@@ -527,6 +534,7 @@ export const exportFuturePaymentsToExcel = (
   ws['!cols'] = [
     { wch: 18 },
     { wch: 16 },
+    { wch: 12 },
     { wch: 35 },
     { wch: 20 },
     { wch: 16 },

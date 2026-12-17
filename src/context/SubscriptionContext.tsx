@@ -15,8 +15,7 @@ import {
   cancelUserSubscription,
   processAsaasCheckout,
 } from '../services/asaasService';
-import { db } from '../services/firebase';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { subscribeUserSubscription } from '../services/firebase';
 
 interface UpgradeModalOptions {
   isOpen: boolean;
@@ -101,20 +100,12 @@ export const SubscriptionProvider: React.FC<{ children: ReactNode }> = ({ childr
         setLoading(false);
       });
 
-    // Realtime listener on Firestore user subscription
-    const subDocRef = doc(db, 'users', user.uid, 'subscriptions', 'current');
-    const unsubscribe = onSnapshot(
-      subDocRef,
-      (snapshot) => {
-        if (snapshot.exists()) {
-          const data = snapshot.data() as UserSubscriptionState;
-          setSubscription(data);
-        }
-      },
-      (error) => {
-        console.warn('Subscription realtime listener notice:', error.message);
+    // Reactive listener synced with PostgreSQL subscription state
+    const unsubscribe = subscribeUserSubscription(user.uid, (data) => {
+      if (data) {
+        setSubscription(data);
       }
-    );
+    });
 
     return () => unsubscribe();
   }, [user]);

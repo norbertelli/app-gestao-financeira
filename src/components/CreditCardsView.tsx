@@ -2,9 +2,6 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { CreditCard, CardBrand, CardTransaction, TransactionCategory, CategoryItem } from '../types';
 import { INITIAL_CATEGORIES } from '../data/initialData';
 import {
-  formatCurrency,
-  formatDateBR,
-  formatMonthBR,
   calculateCardCurrentInvoice,
   calculateCardTotalOutstanding,
   calculateCardAvailableLimit,
@@ -36,6 +33,7 @@ import {
   Crown,
 } from 'lucide-react';
 import { useSubscription } from '../context/SubscriptionContext';
+import { useLanguage } from '../context/LanguageContext';
 
 
 interface CreditCardsViewProps {
@@ -44,14 +42,16 @@ interface CreditCardsViewProps {
   categories?: CategoryItem[];
   onAddCard: (card: Omit<CreditCard, 'id'>) => void;
   onEditCard: (card: CreditCard) => void;
-  onDeleteCard: (id: number | string) => void;
+  onDeleteCard: (id: string) => void;
   onAddCardTransaction: (tx: Omit<CardTransaction, 'id'>) => void;
   onEditCardTransaction: (tx: CardTransaction) => void;
-  onDeleteCardTransaction: (id: number | string) => void;
+  onDeleteCardTransaction: (id: string) => void;
   onOpenStatementModal: (type: 'card', entity: CreditCard) => void;
+  onClearCardTransactions?: (cardId?: string) => void;
+  onClearAllCards?: () => void;
 }
 
-const CARD_BANK_PRESETS: { name: string; bankName: string; brand: CardBrand; color: string }[] = [
+const CARD_BANK_PRESETS = [
   { name: 'Nubank Ultravioleta', bankName: 'Nu Pagamentos (Nubank)', brand: 'mastercard', color: '#820AD1' },
   { name: 'Itaú Personalité Black', bankName: 'Itaú Unibanco', brand: 'mastercard', color: '#EC7000' },
   { name: 'Bradesco Prime Visa Infinite', bankName: 'Banco Bradesco', brand: 'visa', color: '#CC092F' },
@@ -71,6 +71,7 @@ interface AddCardModalProps {
 }
 
 const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) => {
+  const { t } = useLanguage();
   const [name, setName] = useState('');
   const [bankName, setBankName] = useState('Itaú Unibanco');
   const [totalLimit, setTotalLimit] = useState('10000');
@@ -101,7 +102,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
     if (preset) {
       setName(preset.name);
       setBankName(preset.bankName);
-      setBrand(preset.brand);
+      setBrand(preset.brand as any);
       setColor(preset.color);
     }
   };
@@ -134,22 +135,22 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
         <div>
           <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <CardIcon className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-            <span>Adicionar Cartão de Crédito</span>
+            <span>{t('Adicionar Cartão de Crédito')}</span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Cadastre o limite total, melhor dia de compra e dia de vencimento.
+            {t('Cadastre o limite total, melhor dia de compra e dia de vencimento.')}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Sugestão Rápida de Cartão</label>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Sugestão Rápida de Cartão')}</label>
             <select
               onChange={(e) => handleSelectPreset(e.target.value)}
               className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-800 dark:text-slate-200"
               defaultValue=""
             >
-              <option value="" disabled>-- Selecione um modelo (opcional) --</option>
+              <option value="" disabled>{t('-- Selecione um modelo (opcional) --')}</option>
               {CARD_BANK_PRESETS.map((p) => (
                 <option key={p.name} value={p.name}>
                   {p.name} ({p.bankName})
@@ -159,7 +160,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Nome do Cartão</label>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Nome do Cartão')}</label>
             <input
               type="text"
               placeholder="Ex: Nubank Ultravioleta ou Itaú Black"
@@ -171,7 +172,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Instituição Emissora</label>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Instituição Emissora')}</label>
             <input
               type="text"
               placeholder="Ex: Itaú Unibanco"
@@ -184,7 +185,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Limite Total (R$)</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Limite Total (R$)')}</label>
               <input
                 type="number"
                 step="0.01"
@@ -196,7 +197,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Últimos 4 Dígitos</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Últimos 4 Dígitos')}</label>
               <input
                 type="text"
                 maxLength={4}
@@ -211,7 +212,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Melhor Dia (Fechamento)</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Melhor Dia (Fechamento)')}</label>
               <input
                 type="number"
                 min={1}
@@ -224,7 +225,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Dia de Vencimento</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Dia de Vencimento')}</label>
               <input
                 type="number"
                 min={1}
@@ -240,7 +241,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Bandeira</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Bandeira')}</label>
               <select
                 value={brand}
                 onChange={(e) => setBrand(e.target.value as any)}
@@ -254,7 +255,7 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
               </select>
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Cor do Cartão</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Cor do Cartão')}</label>
               <div className="flex items-center gap-2 mt-1">
                 <input
                   type="color"
@@ -273,13 +274,13 @@ const AddCardModal: React.FC<AddCardModalProps> = ({ isOpen, onClose, onAdd }) =
               onClick={onClose}
               className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors"
             >
-              Cancelar
+              {t('Cancelar')}
             </button>
             <button
               type="submit"
               className="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-900/30 transition-all"
             >
-              Cadastrar Cartão
+              {t('Cadastrar Cartão')}
             </button>
           </div>
         </form>
@@ -297,6 +298,7 @@ interface EditCardModalProps {
 }
 
 const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, onDeleteRequest }) => {
+  const { t } = useLanguage();
   if (!card) return null;
 
   const [name, setName] = useState(card.name);
@@ -344,16 +346,16 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
         <div>
           <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <Edit3 className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-            <span>Alterar Cartão de Crédito</span>
+            <span>{t('Alterar Cartão de Crédito')}</span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Atualize o limite, emissor, fechamento e vencimento deste cartão.
+            {t('Atualize o limite, emissor, fechamento e vencimento deste cartão.')}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Nome do Cartão</label>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Nome do Cartão')}</label>
             <input
               type="text"
               value={name}
@@ -364,7 +366,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Instituição Emissora</label>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Instituição Emissora')}</label>
             <input
               type="text"
               value={bankName}
@@ -376,7 +378,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Limite Total (R$)</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Limite Total (R$)')}</label>
               <input
                 type="number"
                 step="0.01"
@@ -387,7 +389,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Últimos 4 Dígitos</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Últimos 4 Dígitos')}</label>
               <input
                 type="text"
                 maxLength={4}
@@ -401,7 +403,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Melhor Dia (Fechamento)</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Melhor Dia (Fechamento)')}</label>
               <input
                 type="number"
                 min={1}
@@ -413,7 +415,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Dia de Vencimento</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Dia de Vencimento')}</label>
               <input
                 type="number"
                 min={1}
@@ -428,7 +430,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Bandeira</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Bandeira')}</label>
               <select
                 value={brand}
                 onChange={(e) => setBrand(e.target.value as any)}
@@ -442,7 +444,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
               </select>
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Cor do Cartão</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Cor do Cartão')}</label>
               <div className="flex items-center gap-2 mt-1">
                 <input
                   type="color"
@@ -465,7 +467,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
               className="px-3 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 dark:text-rose-400 rounded-xl font-semibold text-xs transition-colors flex items-center gap-1.5"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Excluir Cartão</span>
+              <span>{t('Excluir Cartão')}</span>
             </button>
 
             <div className="flex items-center gap-2">
@@ -474,13 +476,13 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
                 onClick={onClose}
                 className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors"
               >
-                Cancelar
+                {t('Cancelar')}
               </button>
               <button
                 type="submit"
                 className="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-900/30 transition-all"
               >
-                Salvar Alterações
+                {t('Salvar Alterações')}
               </button>
             </div>
           </div>
@@ -494,7 +496,7 @@ const EditCardModal: React.FC<EditCardModalProps> = ({ card, onClose, onSave, on
 interface InstallmentModalProps {
   isOpen: boolean;
   cards: CreditCard[];
-  selectedCardId: CreditCard['id'] | '';
+  selectedCardId: string;
   categories?: CategoryItem[];
   onClose: () => void;
   onAddTransaction: (tx: Omit<CardTransaction, 'id'>) => void;
@@ -508,9 +510,8 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
   onClose,
   onAddTransaction,
 }) => {
-  const [cardId, setCardId] = useState<CreditCard['id'] | ''>(
-    selectedCardId || cards[0]?.id || ''
-  );
+  const { t, formatMoney, formatMonth, formatDate } = useLanguage();
+  const [cardId, setCardId] = useState(selectedCardId || cards[0]?.id || '');
   const [desc, setDesc] = useState('');
   const [totalValue, setTotalValue] = useState('');
   const [numParcelas, setNumParcelas] = useState('10');
@@ -628,10 +629,10 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
           <div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
               <Layers className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-              <span>Lançar Compra / Parcelas Futuras</span>
+              <span>{t('Lançar Compra / Parcelas Futuras')}</span>
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Gera automaticamente o cronograma de parcelas futuras com as datas e faturas corretas para cada mês.
+              {t('Gera automaticamente o cronograma de parcelas futuras com as datas e faturas corretas para cada mês.')}
             </p>
           </div>
           <button
@@ -646,23 +647,21 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
           {/* Card Selection */}
           <div>
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
-              <span>Cartão de Crédito</span>
+              <span>{t('Cartão de Crédito')}</span>
               {selectedCard && (
                 <span className="text-[11px] font-normal text-purple-600 dark:text-purple-400">
-                  Fechamento dia {selectedCard.closingDay} • Vencimento dia {selectedCard.dueDay}
+                  {t('Fechamento dia')} {selectedCard.closingDay} • {t('Vencimento dia')} {selectedCard.dueDay}
                 </span>
               )}
             </label>
             <select
               value={cardId}
-              onChange={(e) =>
-                setCardId(cards.find((card) => String(card.id) === e.target.value)?.id ?? '')
-              }
+              onChange={(e) => setCardId(e.target.value)}
               className="w-full p-2.5 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-800 dark:text-slate-200"
             >
               {cards.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name} (**** {c.lastFourDigits}) - Limite: {formatCurrency(c.totalLimit)} [Fecha dia {c.closingDay}]
+                  {c.name} (**** {c.lastFourDigits}) - {t('Limite:')} {formatMoney(c.totalLimit)} [{t('Fecha dia')} {c.closingDay}]
                 </option>
               ))}
             </select>
@@ -670,7 +669,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
 
           {/* Description */}
           <div>
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Descrição do Estabelecimento / Compra</label>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Descrição do Estabelecimento / Compra')}</label>
             <input
               type="text"
               placeholder="Ex: Notebook Dell, Passagem Aérea, Seguro Auto"
@@ -684,7 +683,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
           {/* Value & Installments */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Valor Total da Compra (R$)</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Valor Total da Compra (R$)')}</label>
               <input
                 type="number"
                 step="0.01"
@@ -697,16 +696,16 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Nº de Parcelas</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Nº de Parcelas')}</label>
               <select
                 value={numParcelas}
                 onChange={(e) => setNumParcelas(e.target.value)}
                 className="w-full p-2.5 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm font-semibold"
               >
-                <option value="1">1x À vista ({totalValue ? formatCurrency(parseFloat(totalValue) || 0) : 'R$ 0,00'})</option>
+                <option value="1">{t('1x À vista')} ({totalValue ? formatMoney(parseFloat(totalValue) || 0) : formatMoney(0)})</option>
                 {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 15, 18, 24, 36, 48].map((n) => (
                   <option key={n} value={n}>
-                    {n}x {totalValue ? `de ${formatCurrency((parseFloat(totalValue) || 0) / n)}` : ''}
+                    {n}x {totalValue ? `de ${formatMoney((parseFloat(totalValue) || 0) / n)}` : ''}
                   </option>
                 ))}
               </select>
@@ -716,7 +715,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
           {/* Dates and Category */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Data da Compra</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Data da Compra')}</label>
               <input
                 type="date"
                 value={startDate}
@@ -728,7 +727,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
 
             <div>
               <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center justify-between">
-                <span>1ª Fatura</span>
+                <span>{t('1ª Fatura')}</span>
                 <span className="text-[10px] text-slate-400">YYYY-MM</span>
               </label>
               <input
@@ -741,7 +740,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Categoria</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Categoria')}</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
@@ -749,7 +748,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
               >
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.name}>
-                    {cat.name}
+                    {t(cat.name)}
                   </option>
                 ))}
               </select>
@@ -759,7 +758,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
           {/* Quick 1-Click Fatura Presets: Mês Corrente / Próximo Mês / Auto */}
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mr-1">
-              Atalhos de 1ª Fatura:
+              {t('Atalhos de 1ª Fatura:')}
             </span>
             <button
               type="button"
@@ -770,7 +769,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
                   : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
               }`}
             >
-              <span>📅 Mês Corrente ({formatMonthBR(currentMonthStr)})</span>
+              <span>📅 {t('Mês Corrente')} ({formatMonth(currentMonthStr)})</span>
               {firstInvoiceMonth === currentMonthStr && <Check className="w-3 h-3" />}
             </button>
 
@@ -783,7 +782,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
                   : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
               }`}
             >
-              <span>➡️ Próximo Mês ({formatMonthBR(nextMonthStr)})</span>
+              <span>➡️ {t('Próximo Mês')} ({formatMonth(nextMonthStr)})</span>
               {firstInvoiceMonth === nextMonthStr && <Check className="w-3 h-3" />}
             </button>
 
@@ -797,7 +796,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
                     : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                 }`}
               >
-                <span>⚡ Auto Fechamento ({formatMonthBR(autoCalculatedMonth)})</span>
+                <span>⚡ {t('Auto Fechamento')} ({formatMonth(autoCalculatedMonth)})</span>
                 {firstInvoiceMonth === autoCalculatedMonth && <Check className="w-3 h-3" />}
               </button>
             )}
@@ -808,9 +807,9 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
             <Info className="w-4 h-4 text-purple-600 dark:text-purple-400 flex-shrink-0" />
             <span>
               {isPostClosing ? (
-                <>Compra feita no dia {purchaseDay} (após fechamento dia {selectedCard?.closingDay}): 1ª parcela calculada para a fatura de <strong>{formatMonthBR(firstInvoiceMonth)}</strong>.</>
+                <>{t('Compra feita no dia')} {purchaseDay} ({t('(após fechamento dia')} {selectedCard?.closingDay}): {t('1ª parcela calculada para a fatura de')} <strong>{formatMonth(firstInvoiceMonth)}</strong>.</>
               ) : (
-                <>Compra feita no dia {purchaseDay} (antes do fechamento dia {selectedCard?.closingDay}): 1ª parcela calculada para a fatura de <strong>{formatMonthBR(firstInvoiceMonth)}</strong>.</>
+                <>{t('Compra feita no dia')} {purchaseDay} ({t('(antes do fechamento dia')} {selectedCard?.closingDay}): {t('1ª parcela calculada para a fatura de')} <strong>{formatMonth(firstInvoiceMonth)}</strong>.</>
               )}
             </span>
           </div>
@@ -821,9 +820,9 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
               <div className="flex items-center justify-between text-xs font-bold text-purple-900 dark:text-purple-200">
                 <span className="flex items-center gap-1.5">
                   <CheckCircle2 className="w-3.5 h-3.5 text-purple-600 dark:text-purple-400" />
-                  <span>Cronograma Projetado ({previewSchedule.length} parcelas)</span>
+                  <span>{t('Cronograma Projetado')} ({previewSchedule.length} {t('parcelas')})</span>
                 </span>
-                <span>Total: {formatCurrency(parseFloat(totalValue) || 0)}</span>
+                <span>{t('Total:')} {formatMoney(parseFloat(totalValue) || 0)}</span>
               </div>
 
               <div className="max-h-36 overflow-y-auto space-y-1 pr-1 text-xs">
@@ -837,16 +836,16 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
                         {item.currentInstallment}/{item.totalInstallments}
                       </span>
                       <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {formatMonthBR(item.invoiceMonth)}
+                        {formatMonth(item.invoiceMonth)}
                       </span>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        (Data: {formatDateBR(item.date)})
+                        ({t('Data:')} {formatDate(item.date)})
                       </span>
                     </div>
 
                     <div className="flex items-center gap-2 font-bold">
                       <span className="text-red-600 dark:text-red-400">
-                        {formatCurrency(item.amount)}
+                        {formatMoney(item.amount)}
                       </span>
                       <span
                         className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
@@ -857,7 +856,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
                             : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                         }`}
                       >
-                        {item.status}
+                        {t(item.status)}
                       </span>
                     </div>
                   </div>
@@ -872,7 +871,7 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
               onClick={handleClearForm}
               className="px-3 py-2 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
             >
-              Limpar Campos
+              {t('Limpar Campos')}
             </button>
 
             <div className="flex items-center gap-2">
@@ -881,14 +880,14 @@ const InstallmentModal: React.FC<InstallmentModalProps> = ({
                 onClick={handleClose}
                 className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors"
               >
-                Cancelar
+                {t('Cancelar')}
               </button>
               <button
                 type="submit"
                 className="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-900/30 transition-all flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
-                <span>Gerar e Salvar Parcelas</span>
+                <span>{t('Gerar e Salvar Parcelas')}</span>
               </button>
             </div>
           </div>
@@ -907,6 +906,7 @@ interface EditCardTxModalProps {
 }
 
 const EditCardTxModal: React.FC<EditCardTxModalProps> = ({ tx, categories = INITIAL_CATEGORIES, onClose, onSave }) => {
+  const { t, formatMonth } = useLanguage();
   if (!tx) return null;
 
   const [desc, setDesc] = useState(tx.description);
@@ -952,16 +952,16 @@ const EditCardTxModal: React.FC<EditCardTxModalProps> = ({ tx, categories = INIT
         <div>
           <h3 className="text-xl font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <Edit3 className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-            <span>Alterar Lançamento do Cartão</span>
+            <span>{t('Alterar Lançamento do Cartão')}</span>
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-            Parcela {tx.currentInstallment}/{tx.totalInstallments} • Fatura: {formatMonthBR(tx.invoiceMonth)}
+            {t('Parcela')} {tx.currentInstallment}/{tx.totalInstallments} • {t('Fatura (Mês)')}: {formatMonth(tx.invoiceMonth)}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
-            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Descrição</label>
+            <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Descrição')}</label>
             <input
               type="text"
               value={desc}
@@ -973,7 +973,7 @@ const EditCardTxModal: React.FC<EditCardTxModalProps> = ({ tx, categories = INIT
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Valor na Fatura (R$)</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Valor na Fatura (R$)')}</label>
               <input
                 type="number"
                 step="0.01"
@@ -985,7 +985,7 @@ const EditCardTxModal: React.FC<EditCardTxModalProps> = ({ tx, categories = INIT
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Categoria</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Categoria')}</label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
@@ -993,11 +993,11 @@ const EditCardTxModal: React.FC<EditCardTxModalProps> = ({ tx, categories = INIT
               >
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.name}>
-                    {cat.name}
+                    {t(cat.name)}
                   </option>
                 ))}
                 {!categories.some((c) => c.name === category) && (
-                  <option value={category}>{category}</option>
+                  <option value={category}>{t(category)}</option>
                 )}
               </select>
             </div>
@@ -1005,7 +1005,7 @@ const EditCardTxModal: React.FC<EditCardTxModalProps> = ({ tx, categories = INIT
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Data da Parcela (No Mês)</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Data da Parcela (No Mês)')}</label>
               <input
                 type="date"
                 value={date}
@@ -1016,7 +1016,7 @@ const EditCardTxModal: React.FC<EditCardTxModalProps> = ({ tx, categories = INIT
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Data Original da Compra</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Data Original da Compra')}</label>
               <input
                 type="date"
                 value={purchaseDate}
@@ -1028,7 +1028,7 @@ const EditCardTxModal: React.FC<EditCardTxModalProps> = ({ tx, categories = INIT
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Mês da Fatura (YYYY-MM)</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Fatura de Vencimento (YYYY-MM)')}</label>
               <input
                 type="month"
                 value={invoiceMonth}
@@ -1039,15 +1039,15 @@ const EditCardTxModal: React.FC<EditCardTxModalProps> = ({ tx, categories = INIT
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">Status</label>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Status da Fatura')}</label>
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as any)}
                 className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm font-semibold"
               >
-                <option value="Aberto">Aberto (Fatura Atual)</option>
-                <option value="Futuro">Futuro (Projetada)</option>
-                <option value="Faturado">Faturado / Pago</option>
+                <option value="Aberto">{t('Aberto')}</option>
+                <option value="Futuro">{t('Futuro')}</option>
+                <option value="Faturado">{t('Faturado')}</option>
               </select>
             </div>
           </div>
@@ -1058,13 +1058,13 @@ const EditCardTxModal: React.FC<EditCardTxModalProps> = ({ tx, categories = INIT
               onClick={onClose}
               className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors"
             >
-              Cancelar
+              {t('Cancelar')}
             </button>
             <button
               type="submit"
               className="px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold shadow-md shadow-purple-900/30 transition-all"
             >
-              Salvar Alterações
+              {t('Salvar Alterações')}
             </button>
           </div>
         </form>
@@ -1084,12 +1084,12 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
   onEditCardTransaction,
   onDeleteCardTransaction,
   onOpenStatementModal,
+  onClearCardTransactions,
+  onClearAllCards,
 }) => {
   const activeCategories = categories && categories.length > 0 ? categories : INITIAL_CATEGORIES;
   const currentMonth = getCurrentYearMonth();
-  const [selectedCardId, setSelectedCardId] = useState<CreditCard['id'] | ''>(
-    cards[0]?.id ?? ''
-  );
+  const [selectedCardId, setSelectedCardId] = useState<string>(cards[0]?.id || '');
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonth);
   const [viewMode, setViewMode] = useState<'month' | 'all'>('month');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'CURRENT' | 'FUTURE' | 'BILLED'>('ALL');
@@ -1103,6 +1103,17 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
   // Deletion Confirmation Modals
   const [cardToDelete, setCardToDelete] = useState<CreditCard | null>(null);
   const [cardTxToDelete, setCardTxToDelete] = useState<CardTransaction | null>(null);
+  const [showClearCardTxsModal, setShowClearCardTxsModal] = useState(false);
+  const [showClearAllCardsModal, setShowClearAllCardsModal] = useState(false);
+  const [clearAllConfirmText, setClearAllConfirmText] = useState('');
+
+  useEffect(() => {
+    if (cards.length > 0 && !cards.some((c) => c.id === selectedCardId)) {
+      setSelectedCardId(cards[0].id);
+    } else if (cards.length === 0 && selectedCardId !== '') {
+      setSelectedCardId('');
+    }
+  }, [cards, selectedCardId]);
 
   const selectedCard = cards.find((c) => c.id === selectedCardId) || cards[0];
 
@@ -1133,6 +1144,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
   );
 
   const { isPro, canAddCard, openUpgradeModal } = useSubscription();
+  const { t, formatMonth, formatMoney, formatDate } = useLanguage();
 
   const handleOpenAddCard = () => {
     const check = canAddCard(cards.length);
@@ -1153,10 +1165,10 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
             <CardIcon className="w-7 h-7 text-purple-600 dark:text-purple-400" />
-            <span>Cartões de Crédito & Gestão de Limites</span>
+            <span>{t('Cartões de Crédito & Gestão de Limites')}</span>
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Acompanhe o limite total, saldo disponível, fatura atual e parcelamentos futuros com persistência completa.
+            {t('Acompanhe o limite total, saldo disponível, fatura atual e parcelamentos futuros com persistência completa.')}
           </p>
         </div>
 
@@ -1173,17 +1185,31 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
             {isPro && <Crown className="w-3.5 h-3.5 text-amber-400" />}
             <span>
               {isPro
-                ? `${cards.length} Cartões (PRO Ilimitado)`
-                : `${cards.length}/2 Cartões (Plano Grátis)`}
+                ? `${cards.length} ${t('Cartões', 'Cartões')} (PRO ${t('Ilimitado', 'Ilimitado')})`
+                : `${cards.length}/2 ${t('Cartões', 'Cartões')} (${t('Plano Grátis')})`}
             </span>
           </div>
+
+          {onClearAllCards && cards.length > 0 && (
+            <button
+              onClick={() => {
+                setClearAllConfirmText('');
+                setShowClearAllCardsModal(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 font-bold rounded-xl text-xs border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
+              title={t('Limpar Todos os Cartões')}
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+              <span>{t('Limpar Todos os Cartões')}</span>
+            </button>
+          )}
 
           <button
             onClick={handleOpenAddCard}
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 text-white rounded-xl font-semibold text-xs transition-all shadow-md"
           >
             <Plus className="w-4 h-4" />
-            <span>Novo Cartão</span>
+            <span>{t('Novo Cartão')}</span>
           </button>
 
           <button
@@ -1191,7 +1217,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-semibold text-xs transition-all shadow-md shadow-purple-900/20"
           >
             <Layers className="w-4 h-4" />
-            <span>Lançar Compra Parcelada</span>
+            <span>{t('Lançar Compra Parcelada')}</span>
           </button>
         </div>
       </div>
@@ -1202,66 +1228,66 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
         {/* Limite Total Global */}
         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 dark:text-slate-400 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Limite Total de Crédito</span>
+            <span className="text-xs font-bold uppercase tracking-wider">{t('Limite Total de Crédito')}</span>
             <div className="p-2 bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 rounded-xl">
               <ShieldCheck className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-slate-100">
-            {formatCurrency(totalCombinedLimit)}
+            {formatMoney(totalCombinedLimit)}
           </div>
           <span className="text-xs text-slate-400 mt-1 block">
-            {cards.length} cartão(ões) cadastrado(s)
+            {cards.length} {t('cartão(ões) cadastrado(s)')}
           </span>
         </div>
 
         {/* Limite Disponível Global */}
         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-emerald-200 dark:border-emerald-900/50 shadow-2xs">
           <div className="flex items-center justify-between text-emerald-600 dark:text-emerald-400 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Limite Disponível Livre</span>
+            <span className="text-xs font-bold uppercase tracking-wider">{t('Limite Disponível Livre')}</span>
             <div className="p-2 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-xl">
               <Percent className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-            {formatCurrency(totalCombinedAvailable)}
+            {formatMoney(totalCombinedAvailable)}
           </div>
           <span className="text-xs text-slate-400 mt-1 block">
             {totalCombinedLimit > 0
-              ? `${Math.round((totalCombinedAvailable / totalCombinedLimit) * 100)}% de limite livre`
-              : 'Sem limite cadastrado'}
+              ? `${Math.round((totalCombinedAvailable / totalCombinedLimit) * 100)}% ${t('de limite livre')}`
+              : t('Sem limite cadastrado')}
           </span>
         </div>
 
         {/* Total Comprometido (Todas as Faturas) */}
         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-rose-200 dark:border-rose-900/50 shadow-2xs">
           <div className="flex items-center justify-between text-rose-600 dark:text-rose-400 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Total Comprometido</span>
+            <span className="text-xs font-bold uppercase tracking-wider">{t('Total Comprometido (Todas as Faturas)')}</span>
             <div className="p-2 bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 rounded-xl">
               <TrendingDown className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl font-black text-rose-600 dark:text-rose-400">
-            {formatCurrency(totalCombinedOutstanding)}
+            {formatMoney(totalCombinedOutstanding)}
           </div>
           <span className="text-xs text-slate-400 mt-1 block">
-            Faturas em aberto + parcelas futuras
+            {t('Faturas em aberto + parcelas futuras')}
           </span>
         </div>
 
         {/* Fatura Consolidada do Mês Vigente */}
         <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-amber-200 dark:border-amber-900/50 shadow-2xs">
           <div className="flex items-center justify-between text-amber-600 dark:text-amber-400 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Fatura Atual ({formatMonthBR(currentMonth)})</span>
+            <span className="text-xs font-bold uppercase tracking-wider">{t('Fatura Mês Corrente')} ({formatMonth(currentMonth)})</span>
             <div className="p-2 bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 rounded-xl">
               <Clock className="w-4 h-4" />
             </div>
           </div>
           <div className="text-2xl font-black text-amber-500">
-            {formatCurrency(totalCurrentInvoiceSum)}
+            {formatMoney(totalCurrentInvoiceSum)}
           </div>
           <span className="text-xs text-slate-400 mt-1 block">
-            Valor a pagar no mês corrente
+            {t('Valor a pagar no mês corrente')}
           </span>
         </div>
       </div>
@@ -1272,17 +1298,16 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
           <div className="w-16 h-16 bg-purple-50 dark:bg-purple-950/50 rounded-2xl flex items-center justify-center mx-auto mb-4 text-purple-600 dark:text-purple-400">
             <CardIcon className="w-8 h-8" />
           </div>
-          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200">Nenhum cartão de crédito cadastrado</h3>
+          <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200">{t('Nenhum cartão de crédito cadastrado')}</h3>
           <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto mt-1 mb-6">
-            Todos os cartões foram excluídos. Cadastre um novo cartão para gerenciar limites, faturas e compras parceladas.
+            {t('Todos os cartões foram excluídos. Cadastre um novo cartão para gerenciar limites, faturas e compras parceladas.')}
           </p>
           <button
             onClick={handleOpenAddCard}
             className="inline-flex items-center gap-2 px-4 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-semibold text-sm transition-all shadow-md"
           >
-
             <Plus className="w-4 h-4" />
-            <span>Cadastrar Novo Cartão</span>
+            <span>{t('Cadastrar Novo Cartão')}</span>
           </button>
         </div>
       ) : (
@@ -1335,7 +1360,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                             ? 'bg-white/10 hover:bg-white/20 text-white'
                             : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
                         }`}
-                        title="Editar Cartão"
+                        title={t('Editar Cartão')}
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
@@ -1349,7 +1374,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                             ? 'bg-white/10 hover:bg-rose-600/30 text-rose-300'
                             : 'bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/60 text-rose-600 dark:text-rose-400'
                         }`}
-                        title="Excluir Cartão e Transações"
+                        title={t('Excluir Cartão e Transações')}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1363,7 +1388,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                             ? 'bg-white/10 hover:bg-white/20 text-white'
                             : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300'
                         }`}
-                        title="Ver Fatura Completa"
+                        title={t('Ver Fatura Completa')}
                       >
                         <ExternalLink className="w-4 h-4" />
                       </button>
@@ -1385,35 +1410,35 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                   }`}>
                     <div className="flex items-center justify-between text-xs">
                       <span className={isSelected ? 'text-slate-300 font-medium' : 'text-slate-500 dark:text-slate-400 font-medium'}>
-                        Limite Total:
+                        {t('Limite Total:')}
                       </span>
                       <span className={`font-extrabold ${isSelected ? 'text-white' : 'text-slate-900 dark:text-slate-100'}`}>
-                        {formatCurrency(card.totalLimit)}
+                        {formatMoney(card.totalLimit)}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between text-xs">
                       <span className={isSelected ? 'text-slate-300 font-medium' : 'text-slate-500 dark:text-slate-400 font-medium'}>
-                        Limite Disponível:
+                        {t('Limite Disponível:')}
                       </span>
                       <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
-                        {formatCurrency(availableLimit)}
+                        {formatMoney(availableLimit)}
                       </span>
                     </div>
 
                     <div className="flex items-center justify-between text-xs">
                       <span className={isSelected ? 'text-slate-300 font-medium' : 'text-slate-500 dark:text-slate-400 font-medium'}>
-                        Total Comprometido:
+                        {t('Total Comprometido:')}
                       </span>
                       <span className="font-extrabold text-rose-600 dark:text-rose-400">
-                        {formatCurrency(totalOutstandingBal)}
+                        {formatMoney(totalOutstandingBal)}
                       </span>
                     </div>
 
                     {/* Limit Utilization Progress Bar */}
                     <div className="pt-1">
                       <div className="flex items-center justify-between text-[11px] mb-1">
-                        <span className={isSelected ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'}>Uso do Limite</span>
+                        <span className={isSelected ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'}>{t('Uso do Limite')}</span>
                         <span className={`font-bold ${progressTextColor}`}>{usedPercent.toFixed(0)}%</span>
                       </div>
                       <div className={`w-full h-2 rounded-full overflow-hidden ${isSelected ? 'bg-slate-700' : 'bg-slate-200 dark:bg-slate-700'}`}>
@@ -1433,9 +1458,9 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                         : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/40'
                     }`}>
                       <span className={`text-[10px] block font-medium ${isSelected ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                        Melhor Dia de Compra
+                        {t('Melhor Dia de Compra')}
                       </span>
-                      <span className="font-extrabold text-amber-600 dark:text-amber-400">Dia {card.closingDay}</span>
+                      <span className="font-extrabold text-amber-600 dark:text-amber-400">{t('Dia')} {card.closingDay}</span>
                     </div>
 
                     <div className={`p-2 rounded-lg border ${
@@ -1444,9 +1469,9 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                         : 'bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700/40'
                     }`}>
                       <span className={`text-[10px] block font-medium ${isSelected ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'}`}>
-                        Dia de Vencimento
+                        {t('Dia de Vencimento')}
                       </span>
-                      <span className="font-extrabold text-rose-600 dark:text-rose-400">Dia {card.dueDay}</span>
+                      <span className="font-extrabold text-rose-600 dark:text-rose-400">{t('Dia')} {card.dueDay}</span>
                     </div>
                   </div>
                 </div>
@@ -1459,14 +1484,14 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                     <span className={`text-[10px] uppercase tracking-wider block ${
                       isSelected ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'
                     }`}>
-                      Fatura Atual ({formatMonthBR(currentMonth)})
+                      {t('Fatura Atual')} ({formatMonth(currentMonth)})
                     </span>
                     <span className={`text-2xl font-black ${
                       currentInvoiceBal > 0
                         ? 'text-rose-600 dark:text-rose-400'
                         : isSelected ? 'text-slate-200' : 'text-slate-800 dark:text-slate-200'
                     }`}>
-                      {formatCurrency(currentInvoiceBal)}
+                      {formatMoney(currentInvoiceBal)}
                     </span>
                   </div>
 
@@ -1474,14 +1499,14 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                     <span className={`text-[10px] uppercase tracking-wider block ${
                       isSelected ? 'text-slate-400' : 'text-slate-500 dark:text-slate-400'
                     }`}>
-                      Status Fatura
+                      {t('Status Fatura')}
                     </span>
                     <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
                       currentInvoiceBal > 0
                         ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20'
                         : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
                     }`}>
-                      {currentInvoiceBal > 0 ? 'Aberta' : 'Zerada'}
+                      {currentInvoiceBal > 0 ? t('Aberta') : t('Zerada')}
                     </span>
                   </div>
                 </div>
@@ -1500,18 +1525,18 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                 <div className="flex items-center gap-2">
                   <h2 className="text-xl font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
                     <Clock className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-                    <span>Fatura Projetada: {selectedCard.name}</span>
+                    <span>{t('Fatura Projetada:')} {selectedCard.name}</span>
                   </h2>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300">
                     **** {selectedCard.lastFourDigits}
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-3 mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                  <span>Limite: <strong className="text-slate-800 dark:text-slate-200">{formatCurrency(selectedCard.totalLimit)}</strong></span>
+                  <span>{t('Limite:')} <strong className="text-slate-800 dark:text-slate-200">{formatMoney(selectedCard.totalLimit)}</strong></span>
                   <span>•</span>
-                  <span>Disponível: <strong className="text-emerald-600 dark:text-emerald-400">{formatCurrency(calculateCardAvailableLimit(selectedCard, cardTransactions))}</strong></span>
+                  <span>{t('Disponível:')} <strong className="text-emerald-600 dark:text-emerald-400">{formatMoney(calculateCardAvailableLimit(selectedCard, cardTransactions))}</strong></span>
                   <span>•</span>
-                  <span>Total Comprometido: <strong className="text-rose-600 dark:text-rose-400">{formatCurrency(calculateCardTotalOutstanding(selectedCard.id, cardTransactions))}</strong></span>
+                  <span>{t('Total Comprometido:')} <strong className="text-rose-600 dark:text-rose-400">{formatMoney(calculateCardTotalOutstanding(selectedCard.id, cardTransactions))}</strong></span>
                 </div>
               </div>
 
@@ -1528,7 +1553,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                     }`}
                   >
-                    Por Fatura Mensal
+                    {t('Por Fatura Mensal')}
                   </button>
                   <button
                     type="button"
@@ -1539,7 +1564,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
                     }`}
                   >
-                    Todas as Parcelas
+                    {t('Todas as Parcelas')}
                   </button>
                 </div>
 
@@ -1555,11 +1580,23 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                       ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
                       : 'bg-white dark:bg-slate-800 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-900/60'
                   }`}
-                  title="Exibir imediatamente a fatura do mês atual"
+                  title={t('Mês Corrente')}
                 >
                   <Calendar className="w-3.5 h-3.5" />
-                  <span>Mês Corrente ({formatMonthBR(currentMonth)})</span>
+                  <span>{t('Mês Corrente')} ({formatMonth(currentMonth)})</span>
                 </button>
+
+                {onClearCardTransactions && selectedCard && (
+                  <button
+                    type="button"
+                    onClick={() => setShowClearCardTxsModal(true)}
+                    className="px-3 py-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 font-bold rounded-xl text-xs border border-rose-200 dark:border-rose-800 transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    title={t('Limpar Fatura')}
+                  >
+                    <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+                    <span>{t('Limpar Fatura')}</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1584,13 +1621,13 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                       <span className="flex items-center gap-1">
                         {isCurrent && (
                           <span className="px-1 py-0.2 rounded text-[9px] font-black bg-amber-400 text-slate-950">
-                            Atual
+                            {t('Atual')}
                           </span>
                         )}
-                        {formatMonthBR(m)}
+                        {formatMonth(m)}
                       </span>
                       <span className="text-[10px] opacity-80 mt-0.5 font-bold">
-                        {formatCurrency(mInvoiceTotal)}
+                        {formatMoney(mInvoiceTotal)}
                       </span>
                     </button>
                   );
@@ -1601,7 +1638,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
             {/* Filter pills when in "Todas as Parcelas" view */}
             {viewMode === 'all' && (
               <div className="mt-4 pt-3 border-t border-slate-200/80 dark:border-slate-800/80 flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Filtrar parcelas:</span>
+                <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">{t('Filtrar parcelas:')}</span>
                 <button
                   type="button"
                   onClick={() => setStatusFilter('ALL')}
@@ -1611,7 +1648,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                       : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                   }`}
                 >
-                  Todas ({cardTransactions.filter((t) => t.cardId === selectedCard.id).length})
+                  {t('Todas')} ({cardTransactions.filter((t) => t.cardId === selectedCard.id).length})
                 </button>
                 <button
                   type="button"
@@ -1622,7 +1659,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                       : 'bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900/50'
                   }`}
                 >
-                  Mês Corrente ({cardTransactions.filter((t) => t.cardId === selectedCard.id && t.invoiceMonth === currentMonth).length})
+                  {t('Mês Corrente')} ({cardTransactions.filter((t) => t.cardId === selectedCard.id && t.invoiceMonth === currentMonth).length})
                 </button>
                 <button
                   type="button"
@@ -1633,7 +1670,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                       : 'bg-white dark:bg-slate-800 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900/50'
                   }`}
                 >
-                  Meses Futuros ({cardTransactions.filter((t) => t.cardId === selectedCard.id && t.invoiceMonth > currentMonth).length})
+                  {t('Meses Futuros')} ({cardTransactions.filter((t) => t.cardId === selectedCard.id && t.invoiceMonth > currentMonth).length})
                 </button>
                 <button
                   type="button"
@@ -1644,7 +1681,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                       : 'bg-white dark:bg-slate-800 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900/50'
                   }`}
                 >
-                  Faturadas / Anteriores ({cardTransactions.filter((t) => t.cardId === selectedCard.id && t.invoiceMonth < currentMonth).length})
+                  {t('Faturadas / Anteriores')} ({cardTransactions.filter((t) => t.cardId === selectedCard.id && t.invoiceMonth < currentMonth).length})
                 </button>
               </div>
             )}
@@ -1679,11 +1716,11 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                     <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-50 text-slate-400" />
                     <p className="font-semibold text-slate-700 dark:text-slate-300">
                       {viewMode === 'month'
-                        ? `Nenhum gasto ou parcela para o mês de ${formatMonthBR(selectedMonth)}.`
-                        : 'Nenhuma parcela encontrada para os filtros selecionados.'}
+                        ? `${t('Nenhum gasto ou parcela para o mês de')} ${formatMonth(selectedMonth)}.`
+                        : t('Nenhuma parcela encontrada para os filtros selecionados.')}
                     </p>
                     <p className="text-xs mt-1 text-slate-400">
-                      Cadastre novos lançamentos ou compras parceladas para este cartão.
+                      {t('Cadastre novos lançamentos ou compras parceladas para este cartão.')}
                     </p>
                   </div>
                 );
@@ -1694,22 +1731,22 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                   <table className="w-full text-left border-collapse text-sm">
                     <thead className="sticky top-0 bg-white dark:bg-slate-900 z-10 shadow-2xs">
                       <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                        <th className="py-3 px-3">Fatura (Mês)</th>
-                        <th className="py-3 px-3">Data Parcela</th>
-                        <th className="py-3 px-3">Data Compra</th>
-                        <th className="py-3 px-3">Descrição</th>
-                        <th className="py-3 px-3">Parcela</th>
-                        <th className="py-3 px-3">Categoria</th>
-                        <th className="py-3 px-3">Status</th>
-                        <th className="py-3 px-3 text-right">Valor Na Fatura</th>
-                        <th className="py-3 px-3 text-center">Ações</th>
+                        <th className="py-3 px-3">{t('Fatura (Mês)')}</th>
+                        <th className="py-3 px-3">{t('Data Parcela')}</th>
+                        <th className="py-3 px-3">{t('Data Compra')}</th>
+                        <th className="py-3 px-3">{t('Descrição')}</th>
+                        <th className="py-3 px-3">{t('Parcela')}</th>
+                        <th className="py-3 px-3">{t('Categoria')}</th>
+                        <th className="py-3 px-3">{t('Status')}</th>
+                        <th className="py-3 px-3 text-right">{t('Valor Na Fatura')}</th>
+                        <th className="py-3 px-3 text-center">{t('Ações')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {txList.map((t) => {
-                        const isCurrentMonthTx = t.invoiceMonth === currentMonth;
-                        const isFutureTx = t.invoiceMonth > currentMonth;
-                        const computedStatus = t.status || (isCurrentMonthTx ? 'Aberto' : isFutureTx ? 'Futuro' : 'Faturado');
+                      {txList.map((tItem) => {
+                        const isCurrentMonthTx = tItem.invoiceMonth === currentMonth;
+                        const isFutureTx = tItem.invoiceMonth > currentMonth;
+                        const computedStatus = tItem.status || (isCurrentMonthTx ? 'Aberto' : isFutureTx ? 'Futuro' : 'Faturado');
 
                         const statusColor =
                           computedStatus === 'Faturado'
@@ -1719,54 +1756,54 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                             : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300';
 
                         return (
-                          <tr key={t.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                          <tr key={tItem.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
                             <td className="py-3 px-3 font-extrabold text-slate-800 dark:text-slate-200 whitespace-nowrap">
                               <span className={`px-2 py-0.5 rounded text-xs ${
                                 isCurrentMonthTx
                                   ? 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 font-black border border-amber-300/60'
                                   : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-bold'
                               }`}>
-                                {formatMonthBR(t.invoiceMonth || currentMonth)}
+                                {formatMonth(tItem.invoiceMonth || currentMonth)}
                               </span>
                             </td>
                             <td className="py-3 px-3 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
-                              {formatDateBR(t.date)}
+                              {formatDate(tItem.date)}
                             </td>
                             <td className="py-3 px-3 font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap text-xs">
-                              {t.purchaseDate ? formatDateBR(t.purchaseDate) : formatDateBR(t.date)}
+                              {tItem.purchaseDate ? formatDate(tItem.purchaseDate) : formatDate(tItem.date)}
                             </td>
-                            <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-100">{t.description}</td>
+                            <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-100">{tItem.description}</td>
                             <td className="py-3 px-3 whitespace-nowrap">
                               <span className="px-2.5 py-0.5 rounded text-xs font-bold bg-purple-50 text-purple-700 dark:bg-purple-950 dark:text-purple-300 border border-purple-200/50">
-                                {t.currentInstallment}/{t.totalInstallments}
+                                {tItem.currentInstallment}/{tItem.totalInstallments}
                               </span>
                             </td>
                             <td className="py-3 px-3 whitespace-nowrap">
                               <span className="px-2 py-0.5 rounded text-xs font-medium bg-slate-100 dark:bg-slate-800">
-                                {t.category}
+                                {t(tItem.category)}
                               </span>
                             </td>
                             <td className="py-3 px-3 whitespace-nowrap">
                               <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${statusColor}`}>
-                                {computedStatus}
+                                {t(computedStatus)}
                               </span>
                             </td>
                             <td className="py-3 px-3 text-right font-bold text-red-600 dark:text-red-500 whitespace-nowrap">
-                              -{formatCurrency(t.amount)}
+                              -{formatMoney(tItem.amount)}
                             </td>
                             <td className="py-3 px-3 text-center">
                               <div className="flex items-center justify-center gap-1">
                                 <button
-                                  onClick={() => setEditingCardTx(t)}
+                                  onClick={() => setEditingCardTx(tItem)}
                                   className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
-                                  title="Alterar este lançamento"
+                                  title={t('Alterar este lançamento')}
                                 >
                                   <Edit3 className="w-4 h-4" />
                                 </button>
                                 <button
-                                  onClick={() => setCardTxToDelete(t)}
+                                  onClick={() => setCardTxToDelete(tItem)}
                                   className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
-                                  title="Excluir este lançamento"
+                                  title={t('Excluir este lançamento')}
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -1829,8 +1866,8 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                 <Trash2 className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">Excluir Cartão de Crédito</h3>
-                <p className="text-xs text-slate-500">Ação irreversível</p>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">{t('Excluir Cartão de Crédito')}</h3>
+                <p className="text-xs text-slate-500">{t('Ação irreversível')}</p>
               </div>
             </div>
 
@@ -1839,18 +1876,29 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                 {cardToDelete.name} ({cardToDelete.brand.toUpperCase()})
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Emissor: {cardToDelete.bankName} | Final: **** {cardToDelete.lastFourDigits} | Limite: {formatCurrency(cardToDelete.totalLimit)}
+                {t('Emissor:')} {cardToDelete.bankName} | {t('Final:')} **** {cardToDelete.lastFourDigits} | {t('Limite Total:')} {formatMoney(cardToDelete.totalLimit)}
               </p>
 
               {(() => {
                 const linkedTxs = cardTransactions.filter((t) => t.cardId === cardToDelete.id).length;
+                const otherCardsCount = Math.max(0, cards.length - 1);
                 return (
-                  <div className="text-xs text-amber-600 dark:text-amber-400 pt-2 border-t border-slate-200 dark:border-slate-700/60 flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
-                    <span>
-                      Atenção: Ao excluir este cartão, <strong>{linkedTxs} lançamento(s) e fatura(s)</strong> vinculadas
-                      serão excluídas permanentemente.
-                    </span>
+                  <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-700/60">
+                    <div className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <span>
+                        {t('Atenção: Ao excluir somente este cartão,')}{' '}
+                        <strong>
+                          {linkedTxs} {t('lançamento(s) e fatura(s)')}
+                        </strong>{' '}
+                        {t('vinculados apenas a ele serão excluídos.')}
+                      </span>
+                    </div>
+                    {otherCardsCount > 0 && (
+                      <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium pl-6">
+                        {t('Os outros')} {otherCardsCount} {t('cartão(ões) cadastrados permanecerão intactos.')}
+                      </p>
+                    )}
                   </div>
                 );
               })()}
@@ -1862,7 +1910,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                 onClick={() => setCardToDelete(null)}
                 className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors"
               >
-                Cancelar
+                {t('Cancelar')}
               </button>
               <button
                 type="button"
@@ -1870,12 +1918,12 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                   const idToDelete = cardToDelete.id;
                   onDeleteCard(idToDelete);
                   const remaining = cards.filter((c) => c.id !== idToDelete);
-                  setSelectedCardId(remaining[0]?.id ?? '');
+                  setSelectedCardId(remaining[0]?.id || '');
                   setCardToDelete(null);
                 }}
                 className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-900/30 transition-colors"
               >
-                Excluir Definitivamente
+                {t('Excluir Somente Este Cartão')}
               </button>
             </div>
           </div>
@@ -1891,8 +1939,8 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                 <Trash2 className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">Excluir Lançamento da Fatura</h3>
-                <p className="text-xs text-slate-500">Confirmar exclusão de compra no cartão</p>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">{t('Excluir Lançamento da Fatura')}</h3>
+                <p className="text-xs text-slate-500">{t('Confirmar exclusão de compra no cartão')}</p>
               </div>
             </div>
 
@@ -1901,10 +1949,10 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                 {cardTxToDelete.description}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Data: {formatDateBR(cardTxToDelete.date)} | Parcela: {cardTxToDelete.currentInstallment}/{cardTxToDelete.totalInstallments}
+                {t('Data:')} {formatDate(cardTxToDelete.date)} | {t('Parcela:')} {cardTxToDelete.currentInstallment}/{cardTxToDelete.totalInstallments}
               </p>
               <p className="text-sm font-black text-slate-900 dark:text-white pt-1">
-                Valor na Fatura: {formatCurrency(cardTxToDelete.amount)}
+                {t('Valor na Fatura:')} {formatMoney(cardTxToDelete.amount)}
               </p>
             </div>
 
@@ -1914,7 +1962,7 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                 onClick={() => setCardTxToDelete(null)}
                 className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors"
               >
-                Cancelar
+                {t('Cancelar')}
               </button>
               <button
                 type="button"
@@ -1924,7 +1972,116 @@ export const CreditCardsView: React.FC<CreditCardsViewProps> = ({
                 }}
                 className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-900/30 transition-colors"
               >
-                Excluir Definitivamente
+                {t('Excluir Definitivamente')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirm Clear Invoice / Transactions for Selected Card */}
+      {showClearCardTxsModal && selectedCard && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-md w-full shadow-2xl text-slate-900 dark:text-slate-100 space-y-4">
+            <div className="flex items-center gap-3 text-rose-600">
+              <div className="p-3 bg-rose-100 dark:bg-rose-950/50 rounded-2xl">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-lg font-black">{t('Limpar Fatura do Cartão')}</h3>
+                <p className="text-xs text-rose-500 font-semibold">{selectedCard.name} (**** {selectedCard.lastFourDigits})</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {t('Esta ação excluirá permanentemente todos os lançamentos deste cartão.')} {t('Operação irreversível')}
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowClearCardTxsModal(false)}
+                className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              >
+                {t('Cancelar')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onClearCardTransactions) {
+                    onClearCardTransactions(selectedCard.id);
+                  }
+                  setShowClearCardTxsModal(false);
+                }}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white rounded-xl text-xs font-black shadow-md shadow-rose-900/30 transition-colors cursor-pointer"
+              >
+                {t('Confirmar Limpeza')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirm Clear All Cards */}
+      {showClearAllCardsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-md w-full shadow-2xl text-slate-900 dark:text-slate-100 space-y-4">
+            <div className="flex items-center gap-3 text-rose-600">
+              <div className="p-3 bg-rose-100 dark:bg-rose-950/50 rounded-2xl">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-lg font-black">{t('Limpar Todos os Cartões')}</h3>
+                <p className="text-xs text-rose-500 font-semibold">
+                  {t('Atenção: removerá TODOS os')} {cards.length} {t('cartões cadastrados')}
+                </p>
+              </div>
+            </div>
+
+            <div className="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/50 rounded-xl p-3 space-y-1.5">
+              <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed font-medium">
+                {t('Para excluir apenas um cartão específico, clique no ícone de lixeira dentro do cartão desejado. Esta ação exclui permanentemente TODOS os seus cartões de crédito e faturas.')}
+              </p>
+            </div>
+
+            <div>
+              <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
+                {t('Digite LIMPAR para confirmar a exclusão de todos os cartões:')}
+              </label>
+              <input
+                type="text"
+                value={clearAllConfirmText}
+                onChange={(e) => setClearAllConfirmText(e.target.value)}
+                placeholder="LIMPAR"
+                className="w-full px-3 py-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-slate-50 dark:bg-slate-800 text-sm font-bold tracking-wider uppercase text-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => {
+                  setClearAllConfirmText('');
+                  setShowClearAllCardsModal(false);
+                }}
+                className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              >
+                {t('Cancelar')}
+              </button>
+              <button
+                type="button"
+                disabled={clearAllConfirmText.trim().toUpperCase() !== 'LIMPAR'}
+                onClick={() => {
+                  if (clearAllConfirmText.trim().toUpperCase() !== 'LIMPAR') return;
+                  if (onClearAllCards) {
+                    onClearAllCards();
+                  }
+                  setClearAllConfirmText('');
+                  setShowClearAllCardsModal(false);
+                }}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 disabled:opacity-40 disabled:cursor-not-allowed text-white rounded-xl text-xs font-black shadow-md shadow-rose-900/30 transition-colors cursor-pointer"
+              >
+                {t('Confirmar Limpeza Total')}
               </button>
             </div>
           </div>

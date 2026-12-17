@@ -9,12 +9,14 @@ import {
   Check,
   Settings,
 } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 interface CategoriesViewProps {
   categories: CategoryItem[];
   onAddCategory: (category: Omit<CategoryItem, 'id'>) => void;
   onEditCategory: (category: CategoryItem) => void;
-  onDeleteCategory: (id: number | string) => void;
+  onDeleteCategory: (id: string) => void;
+  onResetCategories?: () => void;
 }
 
 const COLOR_PRESETS = [
@@ -39,6 +41,7 @@ interface AddCategoryModalProps {
 }
 
 const AddCategoryModal: React.FC<AddCategoryModalProps> = ({ isOpen, onClose, onAdd }) => {
+  const { t } = useLanguage();
   const [name, setName] = useState('');
   const [type, setType] = useState<'Despesa' | 'Receita' | 'Ambos'>('Despesa');
   const [color, setColor] = useState('#3B82F6');
@@ -65,13 +68,13 @@ const AddCategoryModal: React.FC<AddCategoryModalProps> = ({ isOpen, onClose, on
       <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
         <h3 className="text-lg font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
           <Plus className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-          <span>Cadastrar Nova Categoria</span>
+          <span>{t('Cadastrar Nova Categoria')}</span>
         </h3>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Nome da Categoria
+              {t('Nome da Categoria')}
             </label>
             <input
               type="text"
@@ -85,22 +88,22 @@ const AddCategoryModal: React.FC<AddCategoryModalProps> = ({ isOpen, onClose, on
 
           <div>
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Tipo de Categoria
+              {t('Tipo de Categoria')}
             </label>
             <select
               value={type}
               onChange={(e) => setType(e.target.value as any)}
               className="w-full p-2.5 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm focus:ring-2 focus:ring-indigo-500 font-semibold"
             >
-              <option value="Despesa">Despesa (-)</option>
-              <option value="Receita">Receita (+)</option>
-              <option value="Ambos">Ambos (Receita e Despesa)</option>
+              <option value="Despesa">{t('Despesa (-)')}</option>
+              <option value="Receita">{t('Receita (+)')}</option>
+              <option value="Ambos">{t('Ambos (Receita e Despesa)')}</option>
             </select>
           </div>
 
           <div>
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-              Cor da Categoria
+              {t('Cor da Categoria')}
             </label>
             <div className="flex flex-wrap gap-2">
               {COLOR_PRESETS.map((c) => (
@@ -121,7 +124,7 @@ const AddCategoryModal: React.FC<AddCategoryModalProps> = ({ isOpen, onClose, on
 
           <div>
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Descrição (Opcional)
+              {t('Descrição (Opcional)')}
             </label>
             <textarea
               rows={2}
@@ -138,13 +141,13 @@ const AddCategoryModal: React.FC<AddCategoryModalProps> = ({ isOpen, onClose, on
               onClick={onClose}
               className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl font-medium text-xs text-slate-700 dark:text-slate-300 transition-colors"
             >
-              Cancelar
+              {t('Cancelar')}
             </button>
             <button
               type="submit"
               className="px-4 py-2 bg-indigo-600 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-900/30 hover:bg-indigo-700 transition-colors"
             >
-              Salvar Categoria
+              {t('Salvar Categoria')}
             </button>
           </div>
         </form>
@@ -161,6 +164,7 @@ interface EditCategoryModalProps {
 }
 
 const EditCategoryModal: React.FC<EditCategoryModalProps> = ({ category, onClose, onSave }) => {
+  const { t } = useLanguage();
   if (!category) return null;
 
   const [name, setName] = useState(category.name);
@@ -197,13 +201,13 @@ const EditCategoryModal: React.FC<EditCategoryModalProps> = ({ category, onClose
       <div className="bg-white dark:bg-slate-900 rounded-2xl p-6 max-w-md w-full border border-slate-200 dark:border-slate-800 shadow-2xl space-y-4">
         <h3 className="text-lg font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2">
           <Edit3 className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-          <span>Editar Categoria</span>
+          <span>{t('Editar Categoria')}</span>
         </h3>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Nome da Categoria
+              {t('Nome da Categoria')}
             </label>
             <input
               type="text"
@@ -216,22 +220,22 @@ const EditCategoryModal: React.FC<EditCategoryModalProps> = ({ category, onClose
 
           <div>
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Tipo de Categoria
+              {t('Tipo de Categoria')}
             </label>
             <select
               value={type}
               onChange={(e) => setType(e.target.value as any)}
               className="w-full p-2.5 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm focus:ring-2 focus:ring-indigo-500 font-semibold"
             >
-              <option value="Despesa">Despesa (-)</option>
-              <option value="Receita">Receita (+)</option>
-              <option value="Ambos">Ambos (Receita e Despesa)</option>
+              <option value="Despesa">{t('Despesa (-)')}</option>
+              <option value="Receita">{t('Receita (+)')}</option>
+              <option value="Ambos">{t('Ambos (Receita e Despesa)')}</option>
             </select>
           </div>
 
           <div>
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block mb-1">
-              Cor da Categoria
+              {t('Cor da Categoria')}
             </label>
             <div className="flex flex-wrap gap-2">
               {COLOR_PRESETS.map((c) => (
@@ -252,7 +256,7 @@ const EditCategoryModal: React.FC<EditCategoryModalProps> = ({ category, onClose
 
           <div>
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-              Descrição (Opcional)
+              {t('Descrição (Opcional)')}
             </label>
             <textarea
               rows={2}
@@ -268,13 +272,13 @@ const EditCategoryModal: React.FC<EditCategoryModalProps> = ({ category, onClose
               onClick={onClose}
               className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl font-medium text-xs text-slate-700 dark:text-slate-300 transition-colors"
             >
-              Cancelar
+              {t('Cancelar')}
             </button>
             <button
               type="submit"
               className="px-4 py-2 bg-indigo-600 text-white rounded-xl font-bold text-xs shadow-md shadow-indigo-900/30 hover:bg-indigo-700 transition-colors"
             >
-              Salvar Alterações
+              {t('Salvar Alterações')}
             </button>
           </div>
         </form>
@@ -288,7 +292,9 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
   onAddCategory,
   onEditCategory,
   onDeleteCategory,
+  onResetCategories,
 }) => {
+  const { t } = useLanguage();
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState<'Todos' | 'Despesa' | 'Receita' | 'Ambos'>('Todos');
 
@@ -296,6 +302,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(null);
   const [catToDelete, setCatToDelete] = useState<CategoryItem | null>(null);
+  const [showResetModal, setShowResetModal] = useState(false);
 
   const filteredCategories = categories.filter((cat) => {
     const matchesSearch =
@@ -313,25 +320,38 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 flex items-center gap-1 border border-indigo-200 dark:border-indigo-800">
               <Settings className="w-3.5 h-3.5" />
-              Painel do Administrador
+              {t('Painel do Administrador')}
             </span>
           </div>
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-slate-100 flex items-center gap-2 mt-2">
             <Tag className="w-7 h-7 text-indigo-600 dark:text-indigo-400" />
-            <span>Gerenciamento de Categorias</span>
+            <span>{t('Gerenciamento de Categorias')}</span>
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Cadastre, edite e remova as categorias utilizadas no controle financeiro.
+            {t('Cadastre, edite e remova as categorias utilizadas no controle financeiro.')}
           </p>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-sm transition-all shadow-md shadow-indigo-900/20"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Nova Categoria</span>
-        </button>
+        <div className="flex items-center gap-2">
+          {onResetCategories && (
+            <button
+              onClick={() => setShowResetModal(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 font-bold rounded-xl text-xs border border-rose-200 dark:border-rose-800 transition-colors cursor-pointer"
+              title={t('Restaurar Categorias Padrão')}
+            >
+              <Trash2 className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400" />
+              <span>{t('Restaurar Categorias')}</span>
+            </button>
+          )}
+
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-sm transition-all shadow-md shadow-indigo-900/20"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t('Nova Categoria')}</span>
+          </button>
+        </div>
       </div>
 
       {/* Filters and Search Bar */}
@@ -340,7 +360,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
-            placeholder="Buscar categoria por nome..."
+            placeholder={t('Buscar categoria por nome...')}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-hidden focus:ring-2 focus:ring-indigo-500 text-slate-800 dark:text-slate-200"
@@ -348,18 +368,18 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto overflow-x-auto">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">Filtrar:</span>
-          {(['Todos', 'Despesa', 'Receita', 'Ambos'] as const).map((t) => (
+          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 whitespace-nowrap">{t('Filtrar:')}</span>
+          {(['Todos', 'Despesa', 'Receita', 'Ambos'] as const).map((filterT) => (
             <button
-              key={t}
-              onClick={() => setTypeFilter(t)}
+              key={filterT}
+              onClick={() => setTypeFilter(filterT)}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                typeFilter === t
+                typeFilter === filterT
                   ? 'bg-indigo-600 text-white'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
-              {t}
+              {t(filterT)}
             </button>
           ))}
         </div>
@@ -369,28 +389,28 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
       <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs overflow-hidden">
         <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 flex items-center gap-2">
-            <span>Listagem de Categorias</span>
+            <span>{t('Listagem de Categorias')}</span>
             <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
-              ({filteredCategories.length} registradas)
+              ({filteredCategories.length} {t('registradas')})
             </span>
           </h2>
-          <span className="text-xs text-slate-400 font-medium">Tabela com scroll (máx. 10 linhas visíveis)</span>
+          <span className="text-xs text-slate-400 font-medium">{t('Tabela com scroll (máx. 10 linhas visíveis)')}</span>
         </div>
 
         <div className="max-h-[460px] overflow-y-auto relative border-t border-slate-100 dark:border-slate-800">
           {filteredCategories.length === 0 ? (
             <div className="text-center py-12 text-slate-400 text-sm">
-              Nenhuma categoria encontrada com os filtros aplicados.
+              {t('Nenhuma categoria encontrada com os filtros aplicados.')}
             </div>
           ) : (
             <table className="w-full text-left border-collapse text-sm">
               <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800/90 backdrop-blur-md z-10 border-b border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                 <tr>
-                  <th className="py-3 px-4">Cor</th>
-                  <th className="py-3 px-4">Nome da Categoria</th>
-                  <th className="py-3 px-4">Tipo</th>
-                  <th className="py-3 px-4">Descrição</th>
-                  <th className="py-3 px-4 text-center">Ações (CRUD)</th>
+                  <th className="py-3 px-4">{t('Cor')}</th>
+                  <th className="py-3 px-4">{t('Nome da Categoria')}</th>
+                  <th className="py-3 px-4">{t('Tipo')}</th>
+                  <th className="py-3 px-4">{t('Descrição')}</th>
+                  <th className="py-3 px-4 text-center">{t('Ações (CRUD)')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -403,7 +423,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                       />
                     </td>
                     <td className="py-3 px-4 font-bold text-slate-900 dark:text-slate-100">
-                      {cat.name}
+                      {t(cat.name)}
                     </td>
                     <td className="py-3 px-4">
                       <span
@@ -415,7 +435,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                             : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300'
                         }`}
                       >
-                        {cat.type}
+                        {t(cat.type)}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-slate-500 dark:text-slate-400 text-xs max-w-xs truncate">
@@ -426,7 +446,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                         <button
                           onClick={() => setEditingCategory(cat)}
                           className="p-1.5 text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
-                          title="Editar Categoria"
+                          title={t('Editar Categoria')}
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
@@ -434,7 +454,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                         <button
                           onClick={() => setCatToDelete(cat)}
                           className="p-1.5 text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
-                          title="Excluir Categoria"
+                          title={t('Excluir Categoria')}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -471,8 +491,8 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                 <Trash2 className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-lg font-bold text-slate-900 dark:text-white">Excluir Categoria</h3>
-                <p className="text-xs text-slate-500">Confirmar exclusão de categoria do sistema</p>
+                <h3 className="text-lg font-bold text-slate-900 dark:text-white">{t('Excluir Categoria')}</h3>
+                <p className="text-xs text-slate-500">{t('Confirmar exclusão de categoria do sistema')}</p>
               </div>
             </div>
 
@@ -483,11 +503,11 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                   style={{ backgroundColor: catToDelete.color }}
                 />
                 <p className="text-sm font-bold text-slate-800 dark:text-slate-100">
-                  {catToDelete.name}
+                  {t(catToDelete.name)}
                 </p>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Tipo: {catToDelete.type} | {catToDelete.description || 'Sem descrição'}
+                {t('Tipo')}: {t(catToDelete.type)} | {catToDelete.description || '-'}
               </p>
             </div>
 
@@ -497,7 +517,7 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                 onClick={() => setCatToDelete(null)}
                 className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors"
               >
-                Cancelar
+                {t('Cancelar')}
               </button>
               <button
                 type="button"
@@ -507,7 +527,50 @@ export const CategoriesView: React.FC<CategoriesViewProps> = ({
                 }}
                 className="px-4 py-2.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-900/30 transition-colors"
               >
-                Excluir Definitivamente
+                {t('Excluir Definitivamente')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Confirm Restore Categories */}
+      {showResetModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 max-w-md w-full shadow-2xl text-slate-900 dark:text-slate-100 space-y-4">
+            <div className="flex items-center gap-3 text-rose-600">
+              <div className="p-3 bg-rose-100 dark:bg-rose-950/50 rounded-2xl">
+                <Trash2 className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="text-lg font-black">{t('Restaurar Categorias Padrão')}</h3>
+                <p className="text-xs text-rose-500 font-semibold">{t('Operação irreversível')}</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              {t('Esta ação restaurará as categorias originais do sistema.')}
+            </p>
+
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setShowResetModal(false)}
+                className="px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              >
+                {t('Cancelar')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (onResetCategories) {
+                    onResetCategories();
+                  }
+                  setShowResetModal(false);
+                }}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white rounded-xl text-xs font-black shadow-md shadow-rose-900/30 transition-colors cursor-pointer"
+              >
+                {t('Confirmar Limpeza')}
               </button>
             </div>
           </div>

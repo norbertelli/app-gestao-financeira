@@ -7,29 +7,31 @@ import {
   UserSubscriptionState,
   SubscriptionStatus,
 } from '../types/subscription';
-import { db } from './firebase';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { pgApiFetch, emitLocalSubscriptionUpdate, safeStorage } from './firebase';
 import { safeReadJson } from '../utils/storage';
 
 const DEFAULT_ASAAS_CONFIG_KEY = 'finflow_asaas_config';
 const USER_SUBSCRIPTION_KEY_PREFIX = 'finflow_user_sub_';
 
-// Retrieve Asaas config from LocalStorage or Firestore
+// Retrieve Asaas config from Cloud SQL PostgreSQL or LocalStorage fallback
 export const getStoredAsaasConfig = async (): Promise<AsaasConfig> => {
+  try {
+    const remote = await pgApiFetch<AsaasConfig>('/api/db/system/asaas-config', {
+      method: 'GET',
+    });
+    if (remote && typeof remote === 'object') {
+      safeStorage.setItem(DEFAULT_ASAAS_CONFIG_KEY, JSON.stringify(remote));
+      return remote;
+    }
+  } catch (e) {
+    console.warn('Could not fetch asaas config from PostgreSQL (using local fallback):', e);
+  }
+
   try {
     const local = safeReadJson<AsaasConfig | null>(DEFAULT_ASAAS_CONFIG_KEY, null);
     if (local) return local;
   } catch (e) {
     console.warn('Could not read local asaas config:', e);
-  }
-
-  try {
-    const configDoc = await getDoc(doc(db, 'system', 'asaas_config'));
-    if (configDoc.exists()) {
-      return configDoc.data() as AsaasConfig;
-    }
-  } catch (e) {
-    console.warn('Could not fetch asaas config from Firestore:', e);
   }
 
   return {
@@ -41,18 +43,21 @@ export const getStoredAsaasConfig = async (): Promise<AsaasConfig> => {
 
 export const saveAsaasConfig = async (config: AsaasConfig): Promise<void> => {
   try {
-    localStorage.setItem(DEFAULT_ASAAS_CONFIG_KEY, JSON.stringify(config));
+    safeStorage.setItem(DEFAULT_ASAAS_CONFIG_KEY, JSON.stringify(config));
   } catch (e) {
     console.warn('Could not save local asaas config:', e);
   }
 
   try {
-    await setDoc(doc(db, 'system', 'asaas_config'), {
-      ...config,
-      updatedAt: new Date().toISOString(),
+    await pgApiFetch('/api/db/system/asaas-config', {
+      method: 'PUT',
+      body: {
+        ...config,
+        updatedAt: new Date().toISOString(),
+      },
     });
   } catch (e) {
-    console.warn('Could not save asaas config to Firestore:', e);
+    console.warn('Could not save asaas config to PostgreSQL:', e);
   }
 };
 
@@ -64,24 +69,20 @@ export const generateSimulatedPixPayload = (
 ): string => {
   const formattedAmount = amount.toFixed(2);
   const cleanMerchant = merchantName.replace(/[^A-Za-z0-9 ]/g, '').toUpperCase().slice(0, 25);
-  // Standard simulated Pix EMV BR Code format
   return `00020101021226830014br.gov.bcb.pix2561pix-qr.asaas.com/qr/v3/${paymentId}520400005303986540${formattedAmount.length}${formattedAmount}5802BR59${cleanMerchant.length.toString().padStart(2, '0')}${cleanMerchant}6009SAO PAULO62070503***6304`;
 };
 
 // SVG QR Code generator data URL for instant rendering without heavy external libs
 export const generatePixQrCodeDataUrl = (seedText: string): string => {
-  // We produce a clean high-contrast SVG data URI that renders an authentic QR Code pattern
   const hash = seedText.split('').reduce((acc, char) => (acc << 5) - acc + char.charCodeAt(0), 0);
   const size = 250;
-  
-  // Create stylized QR pattern
+
   let rects = '';
   const grid = 25;
   const cellSize = size / grid;
 
   for (let r = 0; r < grid; r++) {
     for (let c = 0; c < grid; c++) {
-      // Corners position detection patterns
       const isCorner1 = r < 7 && c < 7;
       const isCorner2 = r < 7 && c >= grid - 7;
       const isCorner3 = r >= grid - 7 && c < 7;
@@ -99,7 +100,6 @@ export const generatePixQrCodeDataUrl = (seedText: string): string => {
           rects += `<rect x="${c * cellSize}" y="${r * cellSize}" width="${cellSize}" height="${cellSize}" fill="#0F172A" />`;
         }
       } else {
-        // Pseudo-random deterministic fill based on text hash
         const val = Math.abs(Math.sin((r * grid + c) * hash + 42) * 10000);
         if (val - Math.floor(val) > 0.48) {
           rects += `<rect x="${c * cellSize}" y="${r * cellSize}" width="${cellSize}" height="${cellSize}" fill="#0F172A" rx="1.5" />`;
@@ -110,7 +110,7 @@ export const generatePixQrCodeDataUrl = (seedText: string): string => {
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}">
     <rect width="${size}" height="${size}" fill="#FFFFFF" rx="16" />
-    <g transform="translate(10, 10) scale(${ (size - 20) / size })">${rects}</g>
+    <g transform="translate(10, 10) scale(${(size - 20) / size})">${rects}</g>
   </svg>`;
 
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
@@ -151,7 +151,7 @@ export const processAsaasCheckout = async (
     }
   }
 
-  // Graceful Sandbox / Demo Flow: Real QR code generation & instant readiness
+  // Graceful Sandbox / Demo Flow
   const dueDate = new Date();
   dueDate.setDate(dueDate.getDate() + (request.billingType === 'BOLETO' ? 3 : 1));
   const dueDateStr = dueDate.toISOString().split('T')[0];
@@ -181,7 +181,6 @@ export const processAsaasCheckout = async (
         : undefined,
   };
 
-  // If Credit Card, activate immediately
   if (request.billingType === 'CREDIT_CARD') {
     await activateUserSubscription(request.userId, request.planId, {
       paymentId,
@@ -191,14 +190,13 @@ export const processAsaasCheckout = async (
       amount: plan.price,
     });
   } else {
-    // Record pending subscription state
     await savePendingSubscription(request.userId, checkoutResponse);
   }
 
   return checkoutResponse;
 };
 
-// Record pending subscription in Firestore and LocalStorage
+// Record pending subscription in Cloud SQL PostgreSQL and LocalStorage
 export const savePendingSubscription = async (
   userId: string,
   checkout: AsaasCheckoutResponse
@@ -226,20 +224,19 @@ export const savePendingSubscription = async (
   };
 
   try {
-    localStorage.setItem(USER_SUBSCRIPTION_KEY_PREFIX + userId, JSON.stringify(pendingState));
+    safeStorage.setItem(USER_SUBSCRIPTION_KEY_PREFIX + userId, JSON.stringify(pendingState));
   } catch (e) {
     console.warn('Could not save pending subscription locally:', e);
   }
 
   try {
-    await setDoc(doc(db, 'users', userId, 'subscriptions', 'current'), pendingState, { merge: true });
-    await setDoc(doc(db, 'users', userId), {
-      subscriptionPlan: checkout.planId,
-      subscriptionStatus: checkout.status,
-      subscriptionUpdatedAt: new Date().toISOString(),
-    }, { merge: true });
+    await pgApiFetch('/api/db/subscription', {
+      method: 'PUT',
+      body: pendingState,
+    });
+    emitLocalSubscriptionUpdate(pendingState);
   } catch (e) {
-    console.warn('Could not save pending subscription in Firestore:', e);
+    console.warn('Could not save pending subscription in PostgreSQL:', e);
   }
 };
 
@@ -279,22 +276,19 @@ export const activateUserSubscription = async (
   };
 
   try {
-    localStorage.setItem(USER_SUBSCRIPTION_KEY_PREFIX + userId, JSON.stringify(activeState));
+    safeStorage.setItem(USER_SUBSCRIPTION_KEY_PREFIX + userId, JSON.stringify(activeState));
   } catch (e) {
     console.warn('Could not save active subscription locally:', e);
   }
 
   try {
-    await setDoc(doc(db, 'users', userId, 'subscriptions', 'current'), activeState, { merge: true });
-    await setDoc(doc(db, 'users', userId), {
-      subscriptionPlan: planId,
-      subscriptionStatus: 'ACTIVE',
-      subscriptionExpiresAt: expiresAt.toISOString(),
-      isPro: planId !== 'FREE',
-      subscriptionUpdatedAt: now.toISOString(),
-    }, { merge: true });
+    await pgApiFetch('/api/db/subscription', {
+      method: 'PUT',
+      body: activeState,
+    });
+    emitLocalSubscriptionUpdate(activeState);
   } catch (e) {
-    console.warn('Could not activate subscription in Firestore:', e);
+    console.warn('Could not activate subscription in PostgreSQL:', e);
   }
 
   return activeState;
@@ -307,7 +301,6 @@ export const checkAsaasPaymentStatus = async (
 ): Promise<{ status: SubscriptionStatus; isPaid: boolean }> => {
   const asaasConfig = await getStoredAsaasConfig();
 
-  // If real API key configured, check server
   if (asaasConfig.apiKey && asaasConfig.apiKey.trim().length > 15) {
     try {
       const res = await fetch(`/api/asaas/check-status/${paymentId}`);
@@ -328,23 +321,21 @@ export const checkAsaasPaymentStatus = async (
     }
   }
 
-  // Check LocalStorage or Firestore state
   try {
-    const raw = localStorage.getItem(USER_SUBSCRIPTION_KEY_PREFIX + userId);
-    if (raw) {
-      const parsed: UserSubscriptionState | null = safeReadJson(USER_SUBSCRIPTION_KEY_PREFIX + userId, null);
-      if (!parsed) return { status: 'PENDING', isPaid: false };
-      if (parsed.asaasPaymentId === paymentId && parsed.status === 'ACTIVE') {
-        return { status: 'ACTIVE', isPaid: true };
-      }
+    const parsed = safeReadJson<UserSubscriptionState | null>(
+      USER_SUBSCRIPTION_KEY_PREFIX + userId,
+      null
+    );
+    if (parsed && parsed.asaasPaymentId === paymentId && parsed.status === 'ACTIVE') {
+      return { status: 'ACTIVE', isPaid: true };
     }
 
-    const docSnap = await getDoc(doc(db, 'users', userId, 'subscriptions', 'current'));
-    if (docSnap.exists()) {
-      const data = docSnap.data() as UserSubscriptionState;
-      if (data.status === 'ACTIVE') {
-        return { status: 'ACTIVE', isPaid: true };
-      }
+    const res = await pgApiFetch<{ subscription?: UserSubscriptionState | null }>(
+      '/api/db/subscription',
+      { method: 'GET' }
+    );
+    if (res?.subscription && res.subscription.status === 'ACTIVE') {
+      return { status: 'ACTIVE', isPaid: true };
     }
   } catch (e) {
     console.warn('Error checking subscription state:', e);
@@ -360,28 +351,28 @@ export const cancelUserSubscription = async (userId: string): Promise<void> => {
     autoRenew: false,
   };
 
+  let merged: UserSubscriptionState | null = null;
   try {
-    const raw = localStorage.getItem(USER_SUBSCRIPTION_KEY_PREFIX + userId);
-    if (raw) {
-      const parsed = safeReadJson<Partial<UserSubscriptionState> | null>(USER_SUBSCRIPTION_KEY_PREFIX + userId, null);
-      if (!parsed) return;
-      localStorage.setItem(
-        USER_SUBSCRIPTION_KEY_PREFIX + userId,
-        JSON.stringify({ ...parsed, ...canceledState })
-      );
+    const parsed = safeReadJson<UserSubscriptionState | null>(
+      USER_SUBSCRIPTION_KEY_PREFIX + userId,
+      null
+    );
+    if (parsed) {
+      merged = { ...parsed, ...canceledState } as UserSubscriptionState;
+      safeStorage.setItem(USER_SUBSCRIPTION_KEY_PREFIX + userId, JSON.stringify(merged));
     }
   } catch (e) {
     console.warn('Could not cancel subscription locally:', e);
   }
 
   try {
-    await setDoc(doc(db, 'users', userId, 'subscriptions', 'current'), canceledState, { merge: true });
-    await setDoc(doc(db, 'users', userId), {
-      subscriptionStatus: 'CANCELED',
-      autoRenew: false,
-    }, { merge: true });
+    const res = await pgApiFetch<{ subscription?: UserSubscriptionState }>('/api/db/subscription', {
+      method: 'PUT',
+      body: canceledState,
+    });
+    emitLocalSubscriptionUpdate(res?.subscription || merged);
   } catch (e) {
-    console.warn('Could not cancel subscription in Firestore:', e);
+    console.warn('Could not cancel subscription in PostgreSQL:', e);
   }
 };
 
@@ -396,13 +387,31 @@ export const getUserSubscription = async (userId: string): Promise<UserSubscript
     autoRenew: false,
   };
 
-  // Check localStorage first for instant response
+  // Prefer PostgreSQL server state first so cross-device subscriptions stay authoritative
   try {
-    const local = localStorage.getItem(USER_SUBSCRIPTION_KEY_PREFIX + userId);
-    if (local) {
-      const parsed = safeReadJson<UserSubscriptionState | null>(USER_SUBSCRIPTION_KEY_PREFIX + userId, null);
-      if (!parsed) return defaultFree;
-      // Check if expired
+    const res = await pgApiFetch<{ subscription?: UserSubscriptionState | null }>(
+      '/api/db/subscription',
+      { method: 'GET' }
+    );
+    if (res?.subscription) {
+      const data = { ...res.subscription, userId };
+      if (data.expiresAt && new Date(data.expiresAt) < new Date() && data.planId !== 'FREE') {
+        data.status = 'PAST_DUE';
+      }
+      safeStorage.setItem(USER_SUBSCRIPTION_KEY_PREFIX + userId, JSON.stringify(data));
+      return data;
+    }
+  } catch (e) {
+    console.warn('Error fetching subscription from PostgreSQL:', e);
+  }
+
+  // Fallback to localStorage cache
+  try {
+    const parsed = safeReadJson<UserSubscriptionState | null>(
+      USER_SUBSCRIPTION_KEY_PREFIX + userId,
+      null
+    );
+    if (parsed) {
       if (parsed.expiresAt && new Date(parsed.expiresAt) < new Date() && parsed.planId !== 'FREE') {
         parsed.status = 'PAST_DUE';
       }
@@ -410,37 +419,6 @@ export const getUserSubscription = async (userId: string): Promise<UserSubscript
     }
   } catch (e) {
     console.warn('Error reading local subscription:', e);
-  }
-
-  // Fetch from Firestore
-  try {
-    const snap = await getDoc(doc(db, 'users', userId, 'subscriptions', 'current'));
-    if (snap.exists()) {
-      const data = snap.data() as UserSubscriptionState;
-      try {
-        localStorage.setItem(USER_SUBSCRIPTION_KEY_PREFIX + userId, JSON.stringify(data));
-      } catch (e) {}
-      return data;
-    }
-
-    // Also check root user doc
-    const userDoc = await getDoc(doc(db, 'users', userId));
-    if (userDoc.exists()) {
-      const userData = userDoc.data();
-      if (userData.subscriptionPlan && userData.subscriptionPlan !== 'FREE') {
-        const reconstructed: UserSubscriptionState = {
-          userId,
-          planId: userData.subscriptionPlan,
-          status: userData.subscriptionStatus || 'ACTIVE',
-          startedAt: userData.subscriptionUpdatedAt || new Date().toISOString(),
-          expiresAt: userData.subscriptionExpiresAt || new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
-          autoRenew: true,
-        };
-        return reconstructed;
-      }
-    }
-  } catch (e) {
-    console.warn('Error fetching subscription from Firestore:', e);
   }
 
   return defaultFree;

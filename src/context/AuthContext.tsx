@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, ReactNode } from 'react';
 import { User } from 'firebase/auth';
 import {
-  auth,
   loginWithGoogle,
   loginWithEmail,
   registerWithEmail,
@@ -15,9 +14,10 @@ import {
   changeUserPassword,
 } from '../services/firebase';
 import { recordAuditEvent } from '../services/auditLogger';
-import { safeReadJson } from '../utils/storage';
 
 export type UserRole = 'super_admin' | 'admin' | 'user';
+
+const SUPER_ADMIN_EMAIL = 'norberto.bertelli.nb@gmail.com';
 
 interface AuthContextType {
   user: User | null;
@@ -49,6 +49,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [isAdmin, setIsAdmin] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [userRole, setUserRole] = useState<UserRole>('user');
+  const [realIsSuperAdmin, setRealIsSuperAdmin] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState<Date | null>(new Date());
   const [deviceId] = useState(() => {
     const existing = safeStorage.getItem('finflow_device_id');
@@ -58,26 +59,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     return generated;
   });
 
-  const evaluateRoles = (activeUser: User | null): { isAdminRole: boolean; isSuperAdminRole: boolean; role: UserRole } => {
+  const evaluateRoles = (
+    activeUser: User | null,
+    serverRole?: string | null
+  ): { isAdminRole: boolean; isSuperAdminRole: boolean; role: UserRole } => {
     if (!activeUser) {
       return { isAdminRole: false, isSuperAdminRole: false, role: 'user' };
     }
 
-    const emailLower = (activeUser.email || '').toLowerCase();
-    const isSuper =
-      emailLower === 'norberto.bertelli.nb@gmail.com' ||
-      emailLower.includes('superadmin') ||
-      activeUser.uid === 'super_admin_master_uid' ||
-      safeStorage.getItem('finflow_superadmin_mode') === 'true';
-
+    const emailLower = (activeUser.email || '').trim().toLowerCase();
+    const isSuper = emailLower === SUPER_ADMIN_EMAIL;
     const isAdminAcc =
-      isSuper ||
-      emailLower === 'admin@finflow.app' ||
-      emailLower.includes('admin') ||
-      activeUser.displayName?.includes('Administrador') ||
-      safeStorage.getItem('finflow_admin_mode') === 'true';
+      isSuper || serverRole === 'admin' || serverRole === 'super_admin';
 
-    const resolvedRole: UserRole = isSuper ? 'super_admin' : isAdminAcc ? 'admin' : 'user';
+    const resolvedRole: UserRole = isSuper
+      ? 'super_admin'
+      : isAdminAcc
+      ? 'admin'
+      : 'user';
+
     return {
       isSuperAdminRole: isSuper,
       isAdminRole: isAdminAcc,
@@ -85,32 +85,49 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     };
   };
 
+  const syncUserAndRoles = async (activeUser: User | null, phone?: string) => {
+    setUser(activeUser);
+    if (!activeUser) {
+      setIsAdmin(false);
+      setIsSuperAdmin(false);
+      setRealIsSuperAdmin(false);
+      setUserRole('user');
+      return;
+    }
+
+    // Apply immediate email-based super admin status while syncing PostgreSQL profile
+    const initialRoles = evaluateRoles(activeUser);
+    setIsAdmin(initialRoles.isAdminRole);
+    setIsSuperAdmin(initialRoles.isSuperAdminRole);
+    setRealIsSuperAdmin(initialRoles.isSuperAdminRole);
+    setUserRole(initialRoles.role);
+
+    try {
+      const serverProfile = await saveUserProfile(
+        activeUser,
+        initialRoles.role === 'user' ? 'user' : 'admin',
+        phone
+      );
+      const verifiedRoles = evaluateRoles(activeUser, serverProfile?.role);
+      setIsAdmin(verifiedRoles.isAdminRole);
+      setIsSuperAdmin(verifiedRoles.isSuperAdminRole);
+      setRealIsSuperAdmin(verifiedRoles.isSuperAdminRole);
+      setUserRole(verifiedRoles.role);
+    } catch (err) {
+      console.warn('Error syncing user profile (non-blocking):', err);
+    }
+  };
+
   useEffect(() => {
-    // Run connection test
+    // Clean up any legacy synthetic local sessions from older versions
+    safeStorage.removeItem('finflow_synthetic_user');
+    safeStorage.removeItem('finflow_admin_mode');
+    safeStorage.removeItem('finflow_superadmin_mode');
+
     testConnection();
 
     const unsubscribe = onAuthChange(async (currentUser) => {
-      let activeUser = currentUser;
-      if (!activeUser) {
-        const savedSynthetic = safeStorage.getItem('finflow_synthetic_user');
-        if (savedSynthetic) {
-          activeUser = safeReadJson<User | null>('finflow_synthetic_user', null);
-        }
-      }
-
-      setUser(activeUser);
-      const { isAdminRole, isSuperAdminRole, role } = evaluateRoles(activeUser);
-      setIsAdmin(isAdminRole);
-      setIsSuperAdmin(isSuperAdminRole);
-      setUserRole(role);
-
-      if (activeUser) {
-        try {
-          await saveUserProfile(activeUser, role === 'super_admin' || role === 'admin' ? 'admin' : 'user');
-        } catch (err) {
-          console.warn('Error saving profile (non-blocking):', err);
-        }
-      }
+      await syncUserAndRoles(currentUser);
       setLoading(false);
       setLastSyncAt(new Date());
     });
@@ -121,20 +138,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const handleLoginWithGoogle = async () => {
     setLoading(true);
     try {
-      safeStorage.removeItem('finflow_admin_mode');
-      safeStorage.removeItem('finflow_superadmin_mode');
       const loggedUser = await loginWithGoogle();
       if (loggedUser) {
-        setUser(loggedUser);
-        const { isAdminRole, isSuperAdminRole, role } = evaluateRoles(loggedUser);
-        setIsAdmin(isAdminRole);
-        setIsSuperAdmin(isSuperAdminRole);
-        setUserRole(role);
-        try {
-          await saveUserProfile(loggedUser, role === 'user' ? 'user' : 'admin');
-        } catch (e) {
-          console.warn('Non-blocking profile save:', e);
-        }
+        await syncUserAndRoles(loggedUser);
       }
     } catch (err) {
       console.error('Failed to log in with Google:', err);
@@ -147,20 +153,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const handleLoginWithEmail = async (email: string, pass: string) => {
     setLoading(true);
     try {
-      safeStorage.removeItem('finflow_admin_mode');
-      safeStorage.removeItem('finflow_superadmin_mode');
       const loggedUser = await loginWithEmail(email, pass);
       if (loggedUser) {
-        setUser(loggedUser);
-        const { isAdminRole, isSuperAdminRole, role } = evaluateRoles(loggedUser);
-        setIsAdmin(isAdminRole);
-        setIsSuperAdmin(isSuperAdminRole);
-        setUserRole(role);
-        try {
-          await saveUserProfile(loggedUser, role === 'user' ? 'user' : 'admin');
-        } catch (e) {
-          console.warn('Non-blocking profile save:', e);
-        }
+        await syncUserAndRoles(loggedUser);
       }
     } catch (err) {
       console.error('Failed to log in with Email:', err);
@@ -178,20 +173,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   ) => {
     setLoading(true);
     try {
-      safeStorage.removeItem('finflow_admin_mode');
-      safeStorage.removeItem('finflow_superadmin_mode');
       const loggedUser = await registerWithEmail(email, pass, displayName);
       if (loggedUser) {
-        setUser(loggedUser);
-        const { isAdminRole, isSuperAdminRole, role } = evaluateRoles(loggedUser);
-        setIsAdmin(isAdminRole);
-        setIsSuperAdmin(isSuperAdminRole);
-        setUserRole(role);
-        try {
-          await saveUserProfile(loggedUser, role === 'user' ? 'user' : 'admin', phone);
-        } catch (e) {
-          console.warn('Non-blocking profile save:', e);
-        }
+        await syncUserAndRoles(loggedUser, phone);
       }
     } catch (err) {
       console.error('Failed to register:', err);
@@ -201,27 +185,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     }
   };
 
-  const handleLoginAsAdmin = async (userParam?: string, passParam?: string) => {
+  const handleLoginAsAdmin = async (emailParam?: string, passParam?: string) => {
     setLoading(true);
     try {
-      safeStorage.setItem('finflow_admin_mode', 'true');
-      safeStorage.removeItem('finflow_superadmin_mode');
-      const adminUser = await loginAsAdmin(userParam, passParam);
+      const adminUser = await loginAsAdmin(emailParam, passParam);
       if (adminUser) {
-        setUser(adminUser);
-        setIsAdmin(true);
-        setIsSuperAdmin(false);
-        setUserRole('admin');
-        try {
-          await saveUserProfile(adminUser, 'admin');
-        } catch (e) {
-          console.warn('Could not save user profile:', e);
-        }
+        await syncUserAndRoles(adminUser);
         await recordAuditEvent(
           'ADMIN_LOGIN_SUCCESS',
           'AUTH',
           'INFO',
-          'Administrador autenticado com credenciais operacionais no sistema.',
+          'Sessão administrativa autenticada via Firebase Auth.',
           adminUser
         );
       }
@@ -236,91 +210,43 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const handleLoginAsSuperAdmin = async () => {
     setLoading(true);
     try {
-      safeStorage.setItem('finflow_superadmin_mode', 'true');
-      safeStorage.setItem('finflow_admin_mode', 'true');
-      const superAdminUser = {
-        uid: 'super_admin_master_uid',
-        email: 'norberto.bertelli.NB@gmail.com',
-        displayName: 'Norberto Bertelli (Super Admin Master)',
-        photoURL: '',
-        emailVerified: true,
-        isAnonymous: false,
-      } as unknown as User;
-
-      safeStorage.setItem('finflow_synthetic_user', JSON.stringify(superAdminUser));
-      setUser(superAdminUser);
-      setIsAdmin(true);
-      setIsSuperAdmin(true);
-      setUserRole('super_admin');
-
-      await recordAuditEvent(
-        'SUPER_ADMIN_LOGIN_SUCCESS',
-        'AUTH',
-        'INFO',
-        'Super Administrador Master autenticado com privilégios irrestritos de gestão.',
-        superAdminUser
-      );
+      // Authenticate via real Google Sign-In so Super Admin receives a verified JWT token for PostgreSQL
+      const loggedUser = await loginWithGoogle();
+      if (loggedUser) {
+        await syncUserAndRoles(loggedUser);
+        await recordAuditEvent(
+          'SUPER_ADMIN_LOGIN_SUCCESS',
+          'AUTH',
+          'INFO',
+          `Autenticação Google concluída para ${loggedUser.email || 'administrador'}.`,
+          loggedUser
+        );
+      }
+    } catch (err) {
+      console.error('Failed to log in as Super Admin:', err);
+      throw err;
     } finally {
       setLoading(false);
     }
   };
 
+  // UI role preview switcher restricted strictly to authenticated Super Admins without replacing the real user session
   const switchRoleForTesting = async (role: UserRole) => {
-    setLoading(true);
-    try {
-      if (role === 'super_admin') {
-        safeStorage.setItem('finflow_superadmin_mode', 'true');
-        safeStorage.setItem('finflow_admin_mode', 'true');
-        const superAdminUser = {
-          uid: 'super_admin_master_uid',
-          email: 'norberto.bertelli.NB@gmail.com',
-          displayName: 'Norberto Bertelli (Super Admin)',
-          photoURL: '',
-          emailVerified: true,
-          isAnonymous: false,
-        } as unknown as User;
-        safeStorage.setItem('finflow_synthetic_user', JSON.stringify(superAdminUser));
-        setUser(superAdminUser);
-        setIsSuperAdmin(true);
-        setIsAdmin(true);
-        setUserRole('super_admin');
-      } else if (role === 'admin') {
-        safeStorage.removeItem('finflow_superadmin_mode');
-        safeStorage.setItem('finflow_admin_mode', 'true');
-        const adminUser = {
-          uid: 'admin_manager_uid',
-          email: 'admin@finflow.app',
-          displayName: 'Gestor Administrativo (Admin)',
-          photoURL: '',
-          emailVerified: true,
-          isAnonymous: false,
-        } as unknown as User;
-        safeStorage.setItem('finflow_synthetic_user', JSON.stringify(adminUser));
-        setUser(adminUser);
-        setIsSuperAdmin(false);
-        setIsAdmin(true);
-        setUserRole('admin');
-      } else {
-        safeStorage.removeItem('finflow_superadmin_mode');
-        safeStorage.removeItem('finflow_admin_mode');
-        const standardUser = {
-          uid: 'user_regular_uid_101',
-          email: 'usuario.comum@exemplo.com',
-          displayName: 'João Silva (Usuário Comum)',
-          photoURL: '',
-          emailVerified: true,
-          isAnonymous: false,
-        } as unknown as User;
-        safeStorage.setItem('finflow_synthetic_user', JSON.stringify(standardUser));
-        setUser(standardUser);
-        setIsSuperAdmin(false);
-        setIsAdmin(false);
-        setUserRole('user');
-      }
-      setLastSyncAt(new Date());
-    } finally {
-      setLoading(false);
+    if (!realIsSuperAdmin || !user) return;
+    if (role === 'super_admin') {
+      setIsSuperAdmin(true);
+      setIsAdmin(true);
+      setUserRole('super_admin');
+    } else if (role === 'admin') {
+      setIsSuperAdmin(false);
+      setIsAdmin(true);
+      setUserRole('admin');
+    } else {
+      setIsSuperAdmin(false);
+      setIsAdmin(false);
+      setUserRole('user');
     }
+    setLastSyncAt(new Date());
   };
 
   const logout = async () => {
@@ -340,12 +266,14 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       setUser(null);
       setIsAdmin(false);
       setIsSuperAdmin(false);
+      setRealIsSuperAdmin(false);
       setUserRole('user');
     } catch (err) {
       console.error('Failed to log out:', err);
       setUser(null);
       setIsAdmin(false);
       setIsSuperAdmin(false);
+      setRealIsSuperAdmin(false);
       setUserRole('user');
     } finally {
       setLoading(false);

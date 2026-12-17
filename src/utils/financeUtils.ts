@@ -9,13 +9,46 @@ import {
   EntityId,
   TransactionCategory,
   TransactionType,
+  FuturePayment,
+  PaymentNature,
+  PaymentStatus,
 } from '../types';
 
 /**
- * Format a number to Brazilian Real (R$) currency string
+ * Helper to get currently active language
+ */
+function getActiveLanguage(): 'pt' | 'en' | 'es' {
+  if (typeof window !== 'undefined') {
+    const lang = localStorage.getItem('finflow_user_language');
+    if (lang === 'en' || lang === 'es' || lang === 'pt') return lang;
+    const docLang = document.documentElement.lang;
+    if (docLang === 'en' || docLang === 'es' || docLang === 'pt') return docLang as any;
+  }
+  return 'pt';
+}
+
+/**
+ * Format a number to currency string according to active language (BRL for pt, USD for en, EUR for es)
  */
 export function formatCurrency(value: number): string {
   if (isNaN(value)) value = 0;
+  const lang = getActiveLanguage();
+  if (lang === 'en') {
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  }
+  if (lang === 'es') {
+    return new Intl.NumberFormat('es-ES', {
+      style: 'currency',
+      currency: 'EUR',
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+  }
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
@@ -25,30 +58,46 @@ export function formatCurrency(value: number): string {
 }
 
 /**
- * Format YYYY-MM-DD to DD/MM/YYYY
+ * Format YYYY-MM-DD according to active language (MM/DD/YYYY for en, DD/MM/YYYY for pt/es)
  */
 export function formatDateBR(dateStr: string): string {
   if (!dateStr) return '';
   const parts = dateStr.split('-');
   if (parts.length === 3) {
+    const lang = getActiveLanguage();
+    if (lang === 'en') {
+      return `${parts[1]}/${parts[2]}/${parts[0]}`;
+    }
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
   return dateStr;
 }
 
 /**
- * Format YYYY-MM to Month/Year in Portuguese (e.g., "2026-08" -> "Agosto/2026")
+ * Format YYYY-MM to Month/Year according to active language
  */
 export function formatMonthBR(yearMonthStr: string): string {
   if (!yearMonthStr) return '';
   const [year, month] = yearMonthStr.split('-');
-  const monthNames = [
-    'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
-    'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
-  ];
+  const lang = getActiveLanguage();
+  const monthNamesMap: Record<string, string[]> = {
+    pt: [
+      'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
+      'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
+    ],
+    en: [
+      'January', 'February', 'March', 'April', 'May', 'June',
+      'July', 'August', 'September', 'October', 'November', 'December'
+    ],
+    es: [
+      'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+    ],
+  };
+  const list = monthNamesMap[lang] || monthNamesMap.pt;
   const mIndex = parseInt(month, 10) - 1;
   if (mIndex >= 0 && mIndex < 12) {
-    return `${monthNames[mIndex]}/${year}`;
+    return `${list[mIndex]}/${year}`;
   }
   return yearMonthStr;
 }
@@ -71,7 +120,12 @@ export function calculateAccountFinalBalance(
   transactions: BankTransaction[]
 ): number {
   const accountTxs = transactions.filter((t) => t.accountId === account.id);
-  const txSum = accountTxs.reduce((sum, t) => sum + t.amount, 0);
+  const txSum = accountTxs.reduce((sum, t) => {
+    const desc = (t.description || '').toLowerCase();
+    const isSaldo = desc.includes('saldo do dia') || desc.includes('sdo do dia') || desc === 'saldo dia' || desc.includes('saldo final do dia');
+    if (isSaldo) return sum; // Saldo do Dia is always treated as zero in general summation!
+    return sum + t.amount;
+  }, 0);
   return account.initialBalance + txSum;
 }
 
@@ -195,6 +249,358 @@ export function calculateTotalNetWorth(
   };
 }
 
+export interface MonthlyFinancialSummary {
+  month: string; // YYYY-MM
+  bankIncomes: number;
+  bankExpenses: number;
+  cardExpenses: number;
+  investmentYields: number;
+  investmentNetMovement: number;
+  totalIncome: number; // bankIncomes + investmentYields
+  totalExpenses: number; // bankExpenses + cardExpenses
+  monthlyCashFlow: number; // totalIncome - totalExpenses
+  monthlyNetWorth: number; // (bankIncomes - bankExpenses) + investmentNetMovement - cardExpenses
+  incomeCount: number;
+  expenseCount: number;
+  savingsRate: number; // percentage (0-100, can be negative)
+}
+
+/**
+ * Calculate Income, Expenses, and Monthly Net Worth variation for a specific month (YYYY-MM).
+ * Note: monthlyNetWorth = (bankIncomes - bankExpenses) + investmentNetMovement - cardExpenses,
+ * which matches the exact monthly contribution to Total Net Worth.
+ */
+export function calculateMonthlyFinancialSummary(
+  targetMonth: string,
+  bankTxs: BankTransaction[],
+  cardTxs: CardTransaction[],
+  invTxs: InvestmentTransaction[]
+): MonthlyFinancialSummary {
+  let bankIncomes = 0;
+  let bankExpenses = 0;
+  let incomeCount = 0;
+  let expenseCount = 0;
+
+  for (const tx of bankTxs) {
+    if (!tx.date || !tx.date.startsWith(targetMonth)) continue;
+    if (isArtifactTransaction(tx.description)) continue;
+    if (tx.amount > 0) {
+      bankIncomes += tx.amount;
+      incomeCount++;
+    } else if (tx.amount < 0) {
+      bankExpenses += Math.abs(tx.amount);
+      expenseCount++;
+    }
+  }
+
+  let cardExpenses = 0;
+  for (const ctx of cardTxs) {
+    if (ctx.invoiceMonth !== targetMonth) continue;
+    if (isArtifactTransaction(ctx.description)) continue;
+    const val = Math.abs(ctx.amount || 0);
+    if (val > 0) {
+      cardExpenses += val;
+      expenseCount++;
+    }
+  }
+
+  let investmentYields = 0;
+  let investmentNetMovement = 0;
+  for (const itx of invTxs) {
+    if (!itx.date || !itx.date.startsWith(targetMonth)) continue;
+    investmentNetMovement += itx.amount || 0;
+    if (itx.type === 'Rendimento' && itx.amount > 0) {
+      investmentYields += itx.amount;
+      incomeCount++;
+    }
+  }
+
+  const totalIncome = bankIncomes + investmentYields;
+  const totalExpenses = bankExpenses + cardExpenses;
+  const monthlyCashFlow = totalIncome - totalExpenses;
+  const monthlyNetWorth = (bankIncomes - bankExpenses) + investmentNetMovement - cardExpenses;
+  const savingsRate = totalIncome > 0 ? ((totalIncome - totalExpenses) / totalIncome) * 100 : 0;
+
+  return {
+    month: targetMonth,
+    bankIncomes,
+    bankExpenses,
+    cardExpenses,
+    investmentYields,
+    investmentNetMovement,
+    totalIncome,
+    totalExpenses,
+    monthlyCashFlow,
+    monthlyNetWorth,
+    incomeCount,
+    expenseCount,
+    savingsRate,
+  };
+}
+
+/**
+ * Collect all unique months (YYYY-MM) and years (YYYY) present across transactions,
+ * always including the current month/year.
+ */
+export function getAvailableMonthsAndYears(
+  bankTxs: BankTransaction[],
+  cardTxs: CardTransaction[],
+  invTxs: InvestmentTransaction[]
+): {
+  months: string[];
+  years: number[];
+  defaultMonth: string;
+  defaultYear: number;
+} {
+  const currentMonth = getCurrentYearMonth();
+  const currentYear = Number(currentMonth.substring(0, 4));
+  const dataMonths = new Set<string>();
+  const allMonths = new Set<string>([currentMonth]);
+  const allYears = new Set<number>([currentYear]);
+
+  const registerMonth = (ym?: string) => {
+    if (!ym || ym.length < 7) return;
+    const normalized = ym.substring(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(normalized)) return;
+    dataMonths.add(normalized);
+    allMonths.add(normalized);
+    const y = Number(normalized.substring(0, 4));
+    if (!isNaN(y) && y > 1990 && y < 2100) allYears.add(y);
+  };
+
+  bankTxs.forEach((tx) => {
+    if (!isArtifactTransaction(tx.description)) registerMonth(tx.date);
+  });
+  cardTxs.forEach((tx) => {
+    if (!isArtifactTransaction(tx.description)) registerMonth(tx.invoiceMonth);
+  });
+  invTxs.forEach((tx) => registerMonth(tx.date));
+
+  const months = Array.from(allMonths).sort().reverse();
+  const years = Array.from(allYears).sort((a, b) => b - a);
+
+  const sortedDataMonths = Array.from(dataMonths).sort().reverse();
+  const defaultMonth = dataMonths.has(currentMonth)
+    ? currentMonth
+    : sortedDataMonths[0] || currentMonth;
+  const defaultYear = Number(defaultMonth.substring(0, 4)) || currentYear;
+
+  return { months, years, defaultMonth, defaultYear };
+}
+
+export interface MonthlyChartPoint {
+  monthKey: string; // YYYY-MM
+  monthLabel: string; // Jan, Fev, ...
+  receitas: number;
+  despesas: number;
+  despesasBanco: number;
+  despesasCartao: number;
+  saldoMensal: number;
+  patrimonioMes: number;
+}
+
+/**
+ * Build 12-month Income vs Expense chart series for a specific calendar year.
+ */
+export function buildMonthlyIncomeExpenseSeries(
+  year: number,
+  bankTxs: BankTransaction[],
+  cardTxs: CardTransaction[],
+  invTxs: InvestmentTransaction[],
+  language: 'pt' | 'en' | 'es' = 'pt'
+): {
+  data: MonthlyChartPoint[];
+  yearTotalIncome: number;
+  yearTotalExpenses: number;
+  yearNetResult: number;
+} {
+  const shortMonthsByLang: Record<'pt' | 'en' | 'es', string[]> = {
+    pt: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
+    en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    es: ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'],
+  };
+  const labels = shortMonthsByLang[language] || shortMonthsByLang.pt;
+
+  const data: MonthlyChartPoint[] = [];
+  let yearTotalIncome = 0;
+  let yearTotalExpenses = 0;
+  let yearNetResult = 0;
+
+  for (let m = 1; m <= 12; m++) {
+    const monthKey = `${year}-${String(m).padStart(2, '0')}`;
+    const summary = calculateMonthlyFinancialSummary(monthKey, bankTxs, cardTxs, invTxs);
+    yearTotalIncome += summary.totalIncome;
+    yearTotalExpenses += summary.totalExpenses;
+    yearNetResult += summary.monthlyNetWorth;
+
+    data.push({
+      monthKey,
+      monthLabel: labels[m - 1],
+      receitas: Number(summary.totalIncome.toFixed(2)),
+      despesas: Number(summary.totalExpenses.toFixed(2)),
+      despesasBanco: Number(summary.bankExpenses.toFixed(2)),
+      despesasCartao: Number(summary.cardExpenses.toFixed(2)),
+      saldoMensal: Number(summary.monthlyCashFlow.toFixed(2)),
+      patrimonioMes: Number(summary.monthlyNetWorth.toFixed(2)),
+    });
+  }
+
+  return {
+    data,
+    yearTotalIncome,
+    yearTotalExpenses,
+    yearNetResult,
+  };
+}
+
+export interface AnnualChartPoint {
+  year: string;
+  receitas: number;
+  despesas: number;
+  despesasBanco: number;
+  despesasCartao: number;
+  saldoAnual: number;
+  patrimonioAnual: number;
+  savingsRate: number;
+}
+
+/**
+ * Build multi-year Annual Income vs Expense chart series across all years present in transactions.
+ */
+export function buildAnnualIncomeExpenseSeries(
+  bankTxs: BankTransaction[],
+  cardTxs: CardTransaction[],
+  invTxs: InvestmentTransaction[]
+): AnnualChartPoint[] {
+  const { years } = getAvailableMonthsAndYears(bankTxs, cardTxs, invTxs);
+  const ascendingYears = [...years].sort((a, b) => a - b);
+
+  return ascendingYears.map((y) => {
+    const yearPrefix = `${y}-`;
+    let bankIncomes = 0;
+    let bankExpenses = 0;
+    let cardExpenses = 0;
+    let investmentYields = 0;
+    let investmentNetMovement = 0;
+
+    for (const tx of bankTxs) {
+      if (!tx.date || !tx.date.startsWith(yearPrefix)) continue;
+      if (isArtifactTransaction(tx.description)) continue;
+      if (tx.amount > 0) bankIncomes += tx.amount;
+      else if (tx.amount < 0) bankExpenses += Math.abs(tx.amount);
+    }
+
+    for (const ctx of cardTxs) {
+      if (!ctx.invoiceMonth || !ctx.invoiceMonth.startsWith(yearPrefix)) continue;
+      if (isArtifactTransaction(ctx.description)) continue;
+      cardExpenses += Math.abs(ctx.amount || 0);
+    }
+
+    for (const itx of invTxs) {
+      if (!itx.date || !itx.date.startsWith(yearPrefix)) continue;
+      investmentNetMovement += itx.amount || 0;
+      if (itx.type === 'Rendimento' && itx.amount > 0) {
+        investmentYields += itx.amount;
+      }
+    }
+
+    const receitas = Number((bankIncomes + investmentYields).toFixed(2));
+    const despesas = Number((bankExpenses + cardExpenses).toFixed(2));
+    const saldoAnual = Number((receitas - despesas).toFixed(2));
+    const patrimonioAnual = Number(((bankIncomes - bankExpenses) + investmentNetMovement - cardExpenses).toFixed(2));
+    const savingsRate = receitas > 0 ? ((receitas - despesas) / receitas) * 100 : 0;
+
+    return {
+      year: String(y),
+      receitas,
+      despesas,
+      despesasBanco: Number(bankExpenses.toFixed(2)),
+      despesasCartao: Number(cardExpenses.toFixed(2)),
+      saldoAnual,
+      patrimonioAnual,
+      savingsRate,
+    };
+  });
+}
+
+/**
+ * Detects spurious statement lines or non-transaction headers/artifacts like:
+ * - "Saldo do Dia", "SDO DO DIA", "Saldo Anterior", "Saldo Atual", etc.
+ * - "Conta / Débito", "Débito em Conta", "Total Débitos", etc.
+ * - "Movimentações de", "Movimentações", "Movimentação", etc.
+ * - "Compra / Débito", "Recebimento / Crédito", etc.
+ */
+export function isArtifactTransaction(description?: string): boolean {
+  if (!description) return true;
+  const d = description.toLowerCase().trim();
+  if (d.length < 2) return true;
+
+  // Saldo
+  if (
+    d.includes('saldo do dia') ||
+    d.includes('sdo do dia') ||
+    d === 'saldo dia' ||
+    d.includes('saldo final do dia') ||
+    d.includes('sdo dia') ||
+    d.includes('saldo em') ||
+    d.includes('saldo anterior') ||
+    d.includes('saldo atual') ||
+    d.includes('saldo da conta') ||
+    d.includes('saldo bloqueado') ||
+    d.includes('saldo de investimentos')
+  ) {
+    return true;
+  }
+
+  // Conta Débito / Total Débitos / Limites / Totais
+  if (
+    d.includes('conta / debito') ||
+    d.includes('conta / débito') ||
+    d.includes('conta/debito') ||
+    d.includes('conta/débito') ||
+    d.includes('conta debito') ||
+    d.includes('conta débito') ||
+    d.includes('debito em conta') ||
+    d.includes('débito em conta') ||
+    d.includes('total débitos') ||
+    d.includes('total debitos') ||
+    d.includes('total créditos') ||
+    d.includes('total creditos')
+  ) {
+    return true;
+  }
+
+  // Movimentações de / Cabeçalhos de extrato
+  if (
+    d.includes('movimentações') ||
+    d.includes('movimentacoes') ||
+    d.includes('movimentação') ||
+    d.includes('movimentacao') ||
+    d.includes('extrato de conta') ||
+    d.includes('extrato consolidado')
+  ) {
+    return true;
+  }
+
+  // Compra / Débito (resíduo gerado quando o banco não tinha descrição)
+  if (
+    d.includes('compra / debito') ||
+    d.includes('compra / débito') ||
+    d.includes('compra/debito') ||
+    d.includes('compra/débito') ||
+    d.includes('compra debito') ||
+    d.includes('compra débito') ||
+    d.includes('recebimento / credito') ||
+    d.includes('recebimento / crédito') ||
+    d.includes('recebimento/credito') ||
+    d.includes('recebimento/crédito')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 /**
  * Smart Regex-based local parser for copypasted Brazilian bank & credit card statements.
  * Works offline or as fallback for Gemini AI!
@@ -207,7 +613,7 @@ export function smartParseTextLocally(
 
   // Pre-normalize text by putting newlines before dates (DD/MM/YYYY or DD/MM) so that unformatted/continuous strings split properly
   const normalizedText = rawText
-    .replace(/(?:^|\s)(\d{1,2}[\/\.-]\d{1,2}(?:[\/\.-]\d{2,4})?)/g, '\n$1')
+    .replace(/(?:^|\s)(\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?)/g, '\n$1')
     .replace(/\r/g, '');
 
   const lines = normalizedText.split('\n').map((l) => l.trim()).filter((l) => l.length > 0);
@@ -217,8 +623,8 @@ export function smartParseTextLocally(
   const currentYear = now.getFullYear();
   const currentMonthStr = getCurrentYearMonth();
 
-  // Common line match patterns
-  const dateRegex = /(\d{1,2})[\/\.-](\d{1,2})(?:[\/\.-](\d{2,4}))?/;
+  // Common line match patterns (use only / and - to avoid matching 1.500,00 currency dots)
+  const dateRegex = /(\d{1,2})[\/\-](\d{1,2})(?:[\/\-](\d{2,4}))?/;
   const amountRegex = /(?:R\$\s*)?([-+]?\s*\d{1,3}(?:\.\d{3})*,\d{2}|\b[-+]?\d+[\.,]\d{2}\b)/i;
   const parcelRegex = /(?:parc|parcela|x)\s*(\d{1,2})\s*[\/\-de]\s*(\d{1,2})/i;
 
@@ -232,6 +638,32 @@ export function smartParseTextLocally(
       lower.includes('saldo atual') ||
       lower.includes('saldo da conta') ||
       lower.includes('saldo bloqueado') ||
+      lower.includes('saldo do dia') ||
+      lower.includes('sdo do dia') ||
+      lower.includes('saldo dia') ||
+      lower.includes('saldo final do dia') ||
+      lower.includes('sdo dia') ||
+      lower.includes('saldo em') ||
+      lower.includes('conta / debito') ||
+      lower.includes('conta / débito') ||
+      lower.includes('conta/debito') ||
+      lower.includes('conta/débito') ||
+      lower.includes('conta debito') ||
+      lower.includes('conta débito') ||
+      lower.includes('compra / debito') ||
+      lower.includes('compra / débito') ||
+      lower.includes('compra/debito') ||
+      lower.includes('compra/débito') ||
+      lower.includes('movimentações') ||
+      lower.includes('movimentacoes') ||
+      lower.includes('movimentação') ||
+      lower.includes('movimentacao') ||
+      lower.includes('debito em conta') ||
+      lower.includes('débito em conta') ||
+      lower.includes('total débitos') ||
+      lower.includes('total debitos') ||
+      lower.includes('total créditos') ||
+      lower.includes('total creditos') ||
       lower.includes('limite cheque') ||
       lower.includes('limite disponível') ||
       lower.includes('limite disponivel') ||
@@ -263,8 +695,20 @@ export function smartParseTextLocally(
 
       // Clean amount
       let rawVal = amountMatch[1].replace(/\s+/g, '').replace('R$', '');
-      let isNegative = rawVal.includes('-');
-      let isPositive = rawVal.includes('+');
+      let isNegative =
+        rawVal.includes('-') ||
+        line.includes(' -') ||
+        line.endsWith('-') ||
+        /\b\d+[.,]\d{2}\s*D\b/i.test(line) ||
+        line.trim().endsWith(' D') ||
+        line.trim().endsWith('D');
+      let isPositive =
+        rawVal.includes('+') ||
+        line.includes(' +') ||
+        line.endsWith('+') ||
+        /\b\d+[.,]\d{2}\s*C\b/i.test(line) ||
+        line.trim().endsWith(' C') ||
+        line.trim().endsWith('C');
       
       // Parse float number from BR format 1.234,56
       let numStr = rawVal.replace(/[-+]/g, '').replace(/\./g, '').replace(',', '.');
@@ -272,27 +716,54 @@ export function smartParseTextLocally(
       if (isNaN(numVal) || numVal === 0) continue;
 
       // Determine income or expense
-      let isExpense = isNegative || targetType === 'card';
       const upperLine = line.toUpperCase();
-      if (
-        line.includes('+') ||
-        upperLine.includes('RECEBIMENTO') ||
-        upperLine.includes('PIX_CRED') ||
-        upperLine.includes('CREDITO') ||
-        upperLine.includes('SALARIO') ||
-        upperLine.includes('DEPOSITO')
-      ) {
-        isExpense = false;
-      } else if (
-        isNegative ||
+      const isExplicitPayment =
         upperLine.includes('PAGAMENTO') ||
-        upperLine.includes('COMPRAS') ||
+        upperLine.includes('PAGTO') ||
+        upperLine.includes('PGTO') ||
+        upperLine.includes('PAG.') ||
+        upperLine.includes('FATURA') ||
+        upperLine.includes('COMPRA') ||
         upperLine.includes('DEBITO') ||
+        upperLine.includes('DÉBITO') ||
         upperLine.includes('TARIFA') ||
         upperLine.includes('JUROS') ||
         upperLine.includes('CESTA') ||
-        upperLine.includes('PIX_DEB')
-      ) {
+        upperLine.includes('PIX_DEB') ||
+        upperLine.includes('SAQUE');
+
+      const isExplicitCredit =
+        !isExplicitPayment &&
+        (
+          isPositive ||
+          upperLine.includes('RECEBIMENTO') ||
+          upperLine.includes('PIX_CRED') ||
+          upperLine.includes('SALARIO') ||
+          upperLine.includes('SALÁRIO') ||
+          upperLine.includes('PRO-LABORE') ||
+          upperLine.includes('PROLABORE') ||
+          upperLine.includes('REMUNERACAO') ||
+          upperLine.includes('DEPOSITO') ||
+          upperLine.includes('DEPÓSITO') ||
+          upperLine.includes('RESGATE') ||
+          upperLine.includes('RENDIMENTO') ||
+          (
+            upperLine.includes('CREDITO') &&
+            !upperLine.includes('CARTAO') &&
+            !upperLine.includes('CARTÃO') &&
+            !upperLine.includes('FATURA') &&
+            !upperLine.includes('CREDITO PESSOAL') &&
+            !upperLine.includes('CREDITO IMOBILIARIO') &&
+            !upperLine.includes('CREDITO CONSIGNADO')
+          )
+        );
+
+      let isExpense = true;
+      if (isNegative || isExplicitPayment) {
+        isExpense = true;
+      } else if (isExplicitCredit) {
+        isExpense = false;
+      } else if (targetType === 'card') {
         isExpense = true;
       }
 
@@ -311,7 +782,7 @@ export function smartParseTextLocally(
         .replace(/\s+/g, ' ')
         .trim();
 
-      if (!desc) desc = 'Lançamento Extrato';
+      if (!desc || desc.length < 2 || isArtifactTransaction(desc)) continue;
 
       // Check parcelment
       let currentInstallment = 1;
@@ -555,4 +1026,149 @@ export function generateInstallmentsSchedule(options: {
 
   return schedule;
 }
+
+/**
+ * Adds an exact number of days to a date string in YYYY-MM-DD format
+ */
+export function addDaysToDate(dateStr: string, days: number): string {
+  if (!dateStr) return new Date().toISOString().split('T')[0];
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + days);
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Generate future payments schedule with 30-day intervals for each installment
+ * (Calcula vencimentos para cada data espaçada em 30 dias)
+ */
+export function generateFuturePaymentInstallments(options: {
+  description: string;
+  totalAmount: number;
+  totalInstallments: number;
+  firstDueDate: string;
+  category: TransactionCategory;
+  type: PaymentNature;
+  notes?: string;
+  isAmountPerInstallment?: boolean;
+}): Omit<FuturePayment, 'id'>[] {
+  const {
+    description,
+    totalAmount,
+    totalInstallments,
+    firstDueDate,
+    category,
+    type,
+    notes,
+    isAmountPerInstallment = false,
+  } = options;
+
+  const numParc = Math.max(1, totalInstallments || 1);
+  const totalVal = Math.abs(totalAmount) || 0;
+
+  const installmentAmount = isAmountPerInstallment
+    ? totalVal
+    : Math.floor((totalVal / numParc) * 100) / 100;
+
+  const totalDivided = installmentAmount * numParc;
+  const remainder = isAmountPerInstallment ? 0 : Math.round((totalVal - totalDivided) * 100) / 100;
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  const installmentGroupId = `fpg_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+  const schedule: Omit<FuturePayment, 'id'>[] = [];
+
+  for (let i = 0; i < numParc; i++) {
+    // Vencimentos para cada data de 30 dias:
+    // Parcela 1: firstDueDate
+    // Parcela 2: firstDueDate + 30 dias
+    // Parcela 3: firstDueDate + 60 dias (30 * i dias)
+    const dueDate = addDaysToDate(firstDueDate, i * 30);
+    const amount = i === 0 ? installmentAmount + remainder : installmentAmount;
+    const computedStatus: PaymentStatus = dueDate < todayStr ? 'Pendente' : 'Em Aberto';
+    const installmentDesc = numParc > 1 ? `${description.trim()} (${i + 1}/${numParc})` : description.trim();
+
+    schedule.push({
+      dueDate,
+      description: installmentDesc,
+      expectedAmount: Math.round(amount * 100) / 100,
+      category,
+      type,
+      paymentType: type,
+      notes: notes ? notes.trim() : (numParc > 1 ? `Parcela ${i + 1}/${numParc}` : undefined),
+      status: computedStatus,
+      currentInstallment: i + 1,
+      totalInstallments: numParc,
+      installmentGroupId,
+    });
+  }
+
+  return schedule;
+}
+
+/**
+ * Generate bank transactions with 30-day intervals for each installment
+ */
+export function generateBankTransactionInstallments(options: {
+  accountId: string;
+  description: string;
+  totalAmount: number;
+  totalInstallments: number;
+  firstDate: string;
+  category: TransactionCategory;
+  type: TransactionType;
+  notes?: string;
+  isAmountPerInstallment?: boolean;
+}): Omit<BankTransaction, 'id'>[] {
+  const {
+    accountId,
+    description,
+    totalAmount,
+    totalInstallments,
+    firstDate,
+    category,
+    type,
+    notes,
+    isAmountPerInstallment = false,
+  } = options;
+
+  const numParc = Math.max(1, totalInstallments || 1);
+  const sign = totalAmount < 0 ? -1 : 1;
+  const absVal = Math.abs(totalAmount) || 0;
+
+  const installmentAmount = isAmountPerInstallment
+    ? absVal
+    : Math.floor((absVal / numParc) * 100) / 100;
+
+  const totalDivided = installmentAmount * numParc;
+  const remainder = isAmountPerInstallment ? 0 : Math.round((absVal - totalDivided) * 100) / 100;
+
+  const installmentGroupId = `btg_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
+  const schedule: Omit<BankTransaction, 'id'>[] = [];
+
+  for (let i = 0; i < numParc; i++) {
+    const date = addDaysToDate(firstDate, i * 30);
+    const val = (i === 0 ? installmentAmount + remainder : installmentAmount) * sign;
+    const installmentDesc = numParc > 1 ? `${description.trim()} (${i + 1}/${numParc})` : description.trim();
+
+    schedule.push({
+      accountId,
+      date,
+      description: installmentDesc,
+      amount: Math.round(val * 100) / 100,
+      category,
+      type,
+      status: 'Concluído',
+      notes: notes ? notes.trim() : (numParc > 1 ? `Parcela ${i + 1}/${numParc}` : undefined),
+      currentInstallment: i + 1,
+      totalInstallments: numParc,
+      installmentGroupId,
+    });
+  }
+
+  return schedule;
+}
+
 

@@ -31,8 +31,19 @@ import {
   INITIAL_DEBTS,
 } from './data/initialData';
 import { RotateCcw } from 'lucide-react';
-import { calculateTotalNetWorth } from './utils/financeUtils';
+import { calculateTotalNetWorth, isArtifactTransaction } from './utils/financeUtils';
 import { getUpcomingBillsAlerts } from './services/reminderService';
+import {
+  DEBT_TRANSFER_ADVANCE_DAYS,
+  buildDebtAutoPaymentId,
+  buildFuturePaymentFromDebt,
+  dismissDebtTransferId,
+  extractLinkedDebtId,
+  findDebtsDueForAutoTransfer,
+  hasTransferredPaymentForDebt,
+  resolveNextDebtDueDate,
+  undismissDebtTransferId,
+} from './utils/debtTransferUtils';
 import { Navbar } from './components/Navbar';
 import { DashboardView } from './components/DashboardView';
 import { BankAccountsView } from './components/BankAccountsView';
@@ -54,7 +65,6 @@ import { SubscriptionView } from './components/SubscriptionView';
 import { AdminSubscribersView } from './components/AdminSubscribersView';
 import { UpgradePromptModal } from './components/UpgradePromptModal';
 import { useAuth } from './context/AuthContext';
-import { safeReadJson } from './utils/storage';
 
 import {
   subscribeBankAccounts,
@@ -94,37 +104,193 @@ import {
   subscribeAuditLogs,
   seedInitialUserData,
   checkAndSeedUserData,
-  migrateUserIdsToIntegers,
+  clearUserTableCollection,
+  clearAccountTransactions,
+  clearCardTransactions,
+  clearInvestmentTransactions,
+  safeStorage,
+  saveBankTransactionsBatch,
+  saveCardTransactionsBatch,
+  zeroUserFinancialData,
 } from './services/firebase';
+import {
+  importUserDataFromLegacyFirestore,
+  isCloudSqlStillDefaultSeed,
+  hasCompletedLegacyFirestoreMigration,
+  LegacyFirestoreImportSummary,
+} from './services/firestoreMigration';
+
+function dedupeById<T extends { id: string }>(items: T[]): T[] {
+  const seen = new Map<string, T>();
+  for (const item of items) {
+    if (item && typeof item.id === 'string' && item.id.trim()) {
+      seen.set(item.id, item);
+    }
+  }
+  return Array.from(seen.values());
+}
+
+function upsertById<T extends { id: string }>(items: T[], item: T, prepend = false): T[] {
+  const idx = items.findIndex((x) => x.id === item.id);
+  if (idx >= 0) {
+    return items.map((x, i) => (i === idx ? item : x));
+  }
+  return prepend ? [item, ...items] : [...items, item];
+}
+
+function upsertManyById<T extends { id: string }>(
+  items: T[],
+  newItems: T[],
+  prepend = false
+): T[] {
+  const existingIds = new Set(items.map((x) => x.id));
+  const incomingMap = new Map<string, T>();
+  for (const it of newItems) {
+    if (it && typeof it.id === 'string' && it.id.trim()) {
+      incomingMap.set(it.id, it);
+    }
+  }
+  const updatedExisting = items.map((x) => (incomingMap.has(x.id) ? incomingMap.get(x.id)! : x));
+  const brandNew = Array.from(incomingMap.values()).filter((x) => !existingIds.has(x.id));
+  return prepend ? [...brandNew, ...updatedExisting] : [...updatedExisting, ...brandNew];
+}
 
 export default function App() {
   const { user, loading, isAdmin, triggerSyncNotification } = useAuth();
 
-  // State initialized from localStorage or defaults
-  const [accounts, setAccounts] = useState<BankAccount[]>(() =>
-    safeReadJson('finflow_accounts', INITIAL_BANK_ACCOUNTS));
-  const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>(() =>
-    safeReadJson('finflow_bank_txs', INITIAL_BANK_TRANSACTIONS));
-  const [cards, setCards] = useState<CreditCard[]>(() =>
-    safeReadJson('finflow_cards', INITIAL_CREDIT_CARDS));
-  const [cardTransactions, setCardTransactions] = useState<CardTransaction[]>(() =>
-    safeReadJson('finflow_card_txs', INITIAL_CARD_TRANSACTIONS));
-  const [debts, setDebts] = useState<Debt[]>(() =>
-    safeReadJson('finflow_debts', INITIAL_DEBTS));
-  const [investments, setInvestments] = useState<Investment[]>(() =>
-    safeReadJson('finflow_investments', INITIAL_INVESTMENTS));
-  const [investmentTransactions, setInvestmentTransactions] = useState<InvestmentTransaction[]>(() =>
-    safeReadJson('finflow_inv_txs', INITIAL_INVESTMENT_TRANSACTIONS));
-  const [futurePayments, setFuturePayments] = useState<FuturePayment[]>(() =>
-    safeReadJson('finflow_future_payments', INITIAL_FUTURE_PAYMENTS));
-  const [openFinanceConnections, setOpenFinanceConnections] = useState<OpenFinanceConnection[]>(() =>
-    safeReadJson('finflow_of_connections', INITIAL_OPEN_FINANCE_CONNECTIONS));
-  const [categories, setCategories] = useState<CategoryItem[]>(() =>
-    safeReadJson('finflow_categories', INITIAL_CATEGORIES));
-  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() =>
-    safeReadJson('finflow_notification_settings', INITIAL_NOTIFICATION_SETTINGS));
-  const [notificationLogs, setNotificationLogs] = useState<NotificationLog[]>(() =>
-    safeReadJson('finflow_notification_logs', INITIAL_NOTIFICATION_LOGS));
+  // State initialized from local storage cache or defaults
+  const [accounts, setAccounts] = useState<BankAccount[]>(() => {
+    const saved = safeStorage.getItem('finflow_accounts');
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return dedupeById(parsed);
+      } catch (_) {}
+    }
+    return INITIAL_BANK_ACCOUNTS;
+  });
+
+  const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>(() => {
+    const saved = safeStorage.getItem('finflow_bank_txs');
+    let list: BankTransaction[] = INITIAL_BANK_TRANSACTIONS;
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) list = parsed;
+      } catch (_) {}
+    }
+    return dedupeById(list).filter((tx) => !isArtifactTransaction(tx.description));
+  });
+
+  const [cards, setCards] = useState<CreditCard[]>(() => {
+    const saved = safeStorage.getItem('finflow_cards');
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return dedupeById(parsed);
+      } catch (_) {}
+    }
+    return INITIAL_CREDIT_CARDS;
+  });
+
+  const [cardTransactions, setCardTransactions] = useState<CardTransaction[]>(() => {
+    const saved = safeStorage.getItem('finflow_card_txs');
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed.filter((t: any) => !isArtifactTransaction(t.description));
+      } catch (_) {}
+    }
+    return INITIAL_CARD_TRANSACTIONS;
+  });
+
+  const [debts, setDebts] = useState<Debt[]>(() => {
+    const saved = safeStorage.getItem('finflow_debts');
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (_) {}
+    }
+    return INITIAL_DEBTS;
+  });
+
+  const [investments, setInvestments] = useState<Investment[]>(() => {
+    const saved = safeStorage.getItem('finflow_investments');
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (_) {}
+    }
+    return INITIAL_INVESTMENTS;
+  });
+
+  const [investmentTransactions, setInvestmentTransactions] = useState<InvestmentTransaction[]>(() => {
+    const saved = safeStorage.getItem('finflow_inv_txs');
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (_) {}
+    }
+    return INITIAL_INVESTMENT_TRANSACTIONS;
+  });
+
+  const [futurePayments, setFuturePayments] = useState<FuturePayment[]>(() => {
+    const saved = safeStorage.getItem('finflow_future_payments');
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (_) {}
+    }
+    return INITIAL_FUTURE_PAYMENTS;
+  });
+
+  const [openFinanceConnections, setOpenFinanceConnections] = useState<OpenFinanceConnection[]>(() => {
+    const saved = safeStorage.getItem('finflow_of_connections');
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (_) {}
+    }
+    return INITIAL_OPEN_FINANCE_CONNECTIONS;
+  });
+
+  const [categories, setCategories] = useState<CategoryItem[]>(() => {
+    const saved = safeStorage.getItem('finflow_categories');
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (_) {}
+    }
+    return INITIAL_CATEGORIES;
+  });
+
+  const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>(() => {
+    const saved = safeStorage.getItem('finflow_notification_settings');
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') return parsed;
+      } catch (_) {}
+    }
+    return INITIAL_NOTIFICATION_SETTINGS;
+  });
+
+  const [notificationLogs, setNotificationLogs] = useState<NotificationLog[]>(() => {
+    const saved = safeStorage.getItem('finflow_notification_logs');
+    if (saved !== null) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      } catch (_) {}
+    }
+    return INITIAL_NOTIFICATION_LOGS;
+  });
 
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>([]);
 
@@ -143,6 +309,70 @@ export default function App() {
     isOpen: false,
     entityType: 'bank',
   });
+
+  // Automatically delete and remove any existing statement artifacts (Saldo do Dia, Conta / Débito, Movimentações de, Compra / Débito)
+  useEffect(() => {
+    const toRemoveBank = bankTransactions.filter((tx) => isArtifactTransaction(tx.description));
+    if (toRemoveBank.length > 0) {
+      const removeIds = new Set(toRemoveBank.map((t) => t.id));
+      const cleaned = bankTransactions.filter((t) => !removeIds.has(t.id));
+      setBankTransactions(cleaned);
+      safeStorage.setItem('finflow_bank_txs', JSON.stringify(cleaned));
+      if (user) {
+        toRemoveBank.forEach((t) => deleteBankTransactionDoc(user.uid, t.id));
+      }
+    }
+
+    const toRemoveCard = cardTransactions.filter((tx) => isArtifactTransaction(tx.description));
+    if (toRemoveCard.length > 0) {
+      const removeIds = new Set(toRemoveCard.map((t) => t.id));
+      const cleaned = cardTransactions.filter((t) => !removeIds.has(t.id));
+      setCardTransactions(cleaned);
+      safeStorage.setItem('finflow_card_txs', JSON.stringify(cleaned));
+      if (user) {
+        toRemoveCard.forEach((t) => deleteCardTransactionDoc(user.uid, t.id));
+      }
+    }
+
+    // Auto-repair any inverted positive invoice payments in bank transactions (must be negative/expenses)
+    const invertedBankTxs = bankTransactions.filter((tx) => {
+      const d = (tx.description || '').toLowerCase();
+      const isInvoiceOrCardPayment =
+        (d.includes('pagamento de fatura') ||
+         d.includes('pagto fatura') ||
+         d.includes('pgto fatura') ||
+         d.includes('fatura cartao') ||
+         d.includes('fatura cartão') ||
+         (d.includes('pagamento') && d.includes('cartao')) ||
+         (d.includes('pagamento') && d.includes('cartão')) ||
+         (d.includes('pagto') && d.includes('cartao')) ||
+         (d.includes('pagto') && d.includes('cartão')) ||
+         (d.includes('pgto') && d.includes('cartao')) ||
+         (d.includes('pgto') && d.includes('cartão'))) &&
+        !d.includes('recebimento') &&
+        !d.includes('estorno');
+      return isInvoiceOrCardPayment && tx.amount > 0;
+    });
+
+    if (invertedBankTxs.length > 0) {
+      const invertedIds = new Set(invertedBankTxs.map((t) => t.id));
+      const corrected = bankTransactions.map((tx) => {
+        if (invertedIds.has(tx.id)) {
+          const fixedTx: BankTransaction = {
+            ...tx,
+            amount: -Math.abs(tx.amount),
+          };
+          if (user) {
+            saveBankTransactionDoc(user.uid, fixedTx);
+          }
+          return fixedTx;
+        }
+        return tx;
+      });
+      setBankTransactions(corrected);
+      safeStorage.setItem('finflow_bank_txs', JSON.stringify(corrected));
+    }
+  }, [bankTransactions, cardTransactions, user]);
 
   // Real-Time Firebase Subscriptions when Authenticated
   useEffect(() => {
@@ -163,55 +393,131 @@ export default function App() {
       notificationSettings: notificationSettings || INITIAL_NOTIFICATION_SETTINGS,
       notificationLogs: notificationLogs.length > 0 ? notificationLogs : INITIAL_NOTIFICATION_LOGS,
     });
-    void migrateUserIdsToIntegers(user.uid);
 
+    let autoMigrationAttempted = false;
     const unsubAccounts = subscribeBankAccounts(user.uid, (data) => {
-      setAccounts(data);
+      const uniqueAccs = dedupeById(data);
+      setAccounts(uniqueAccs);
+      safeStorage.setItem('finflow_accounts', JSON.stringify(uniqueAccs));
       triggerSyncNotification();
+
+      if (
+        !autoMigrationAttempted &&
+        !hasCompletedLegacyFirestoreMigration(user.uid) &&
+        isCloudSqlStillDefaultSeed(uniqueAccs, cards)
+      ) {
+        autoMigrationAttempted = true;
+        importUserDataFromLegacyFirestore(user.uid, { replaceExisting: true }).catch((err) => {
+          console.warn('Auto-migration from legacy Firestore skipped:', err);
+        });
+      }
     });
 
     const unsubBankTxs = subscribeBankTransactions(user.uid, (data) => {
-      setBankTransactions(data);
+      const toDelete: string[] = [];
+      const sanitized = data
+        .filter((tx) => {
+          if (isArtifactTransaction(tx.description)) {
+            toDelete.push(tx.id);
+            return false;
+          }
+          return true;
+        })
+        .map((tx) => {
+          const d = (tx.description || '').toLowerCase();
+          const isInvoiceOrCardPayment =
+            (d.includes('pagamento de fatura') ||
+             d.includes('pagto fatura') ||
+             d.includes('pgto fatura') ||
+             d.includes('fatura cartao') ||
+             d.includes('fatura cartão') ||
+             (d.includes('pagamento') && d.includes('cartao')) ||
+             (d.includes('pagamento') && d.includes('cartão')) ||
+             (d.includes('pagto') && d.includes('cartao')) ||
+             (d.includes('pagto') && d.includes('cartão')) ||
+             (d.includes('pgto') && d.includes('cartao')) ||
+             (d.includes('pgto') && d.includes('cartão'))) &&
+            !d.includes('recebimento') &&
+            !d.includes('estorno');
+          if (isInvoiceOrCardPayment && tx.amount > 0) {
+            const fixedTx = { ...tx, amount: -Math.abs(tx.amount) };
+            if (user) {
+              saveBankTransactionDoc(user.uid, fixedTx);
+            }
+            return fixedTx;
+          }
+          return tx;
+        });
+
+      if (toDelete.length > 0 && user) {
+        toDelete.forEach((id) => deleteBankTransactionDoc(user.uid, id));
+      }
+      setBankTransactions(sanitized);
+      safeStorage.setItem('finflow_bank_txs', JSON.stringify(sanitized));
     });
 
     const unsubCards = subscribeCreditCards(user.uid, (data) => {
-      setCards(data);
+      const uniqueCards = dedupeById(data);
+      setCards(uniqueCards);
+      safeStorage.setItem('finflow_cards', JSON.stringify(uniqueCards));
     });
 
     const unsubCardTxs = subscribeCardTransactions(user.uid, (data) => {
-      setCardTransactions(data);
+      const toDelete: string[] = [];
+      const sanitized = data.filter((tx) => {
+        if (isArtifactTransaction(tx.description)) {
+          toDelete.push(tx.id);
+          return false;
+        }
+        return true;
+      });
+      if (toDelete.length > 0 && user) {
+        toDelete.forEach((id) => deleteCardTransactionDoc(user.uid, id));
+      }
+      setCardTransactions(sanitized);
+      safeStorage.setItem('finflow_card_txs', JSON.stringify(sanitized));
     });
 
     const unsubDebts = subscribeDebts(user.uid, (data) => {
       setDebts(data);
+      safeStorage.setItem('finflow_debts', JSON.stringify(data));
     });
 
     const unsubInvs = subscribeInvestments(user.uid, (data) => {
       setInvestments(data);
+      safeStorage.setItem('finflow_investments', JSON.stringify(data));
     });
 
     const unsubInvTxs = subscribeInvestmentTransactions(user.uid, (data) => {
       setInvestmentTransactions(data);
+      safeStorage.setItem('finflow_inv_txs', JSON.stringify(data));
     });
 
     const unsubFuturePmts = subscribeFuturePayments(user.uid, (data) => {
       setFuturePayments(data);
+      safeStorage.setItem('finflow_future_payments', JSON.stringify(data));
     });
 
     const unsubOpenFin = subscribeOpenFinanceConnections(user.uid, (data) => {
       setOpenFinanceConnections(data);
+      safeStorage.setItem('finflow_of_connections', JSON.stringify(data));
     });
 
     const unsubCats = subscribeCategories(user.uid, (data) => {
       setCategories(data);
+      safeStorage.setItem('finflow_categories', JSON.stringify(data));
     });
 
     const unsubSettings = subscribeNotificationSettings(user.uid, (data) => {
-      if (data) setNotificationSettings(data);
+      if (data) {
+        setNotificationSettings(data);
+        safeStorage.setItem('finflow_notification_settings', JSON.stringify(data));
+      }
     });
 
     const unsubLogs = subscribeNotificationLogs(user.uid, (data) => {
       setNotificationLogs(data);
+      safeStorage.setItem('finflow_notification_logs', JSON.stringify(data));
     });
 
     const unsubAudit = subscribeAuditLogs(user.uid, (data) => {
@@ -235,56 +541,82 @@ export default function App() {
     };
   }, [user]);
 
-  // Save to localStorage when in guest / local mode
+  // Persist all state changes immediately to local storage cache so reloads/restarts never revert
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_accounts', JSON.stringify(accounts));
-  }, [accounts, user]);
+    safeStorage.setItem('finflow_accounts', JSON.stringify(accounts));
+  }, [accounts]);
 
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_bank_txs', JSON.stringify(bankTransactions));
-  }, [bankTransactions, user]);
+    safeStorage.setItem('finflow_bank_txs', JSON.stringify(bankTransactions));
+  }, [bankTransactions]);
 
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_cards', JSON.stringify(cards));
-  }, [cards, user]);
+    safeStorage.setItem('finflow_cards', JSON.stringify(cards));
+  }, [cards]);
 
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_card_txs', JSON.stringify(cardTransactions));
-  }, [cardTransactions, user]);
+    safeStorage.setItem('finflow_card_txs', JSON.stringify(cardTransactions));
+  }, [cardTransactions]);
 
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_debts', JSON.stringify(debts));
-  }, [debts, user]);
+    safeStorage.setItem('finflow_debts', JSON.stringify(debts));
+  }, [debts]);
 
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_investments', JSON.stringify(investments));
-  }, [investments, user]);
+    safeStorage.setItem('finflow_investments', JSON.stringify(investments));
+  }, [investments]);
 
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_inv_txs', JSON.stringify(investmentTransactions));
-  }, [investmentTransactions, user]);
+    safeStorage.setItem('finflow_inv_txs', JSON.stringify(investmentTransactions));
+  }, [investmentTransactions]);
 
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_future_payments', JSON.stringify(futurePayments));
-  }, [futurePayments, user]);
+    safeStorage.setItem('finflow_future_payments', JSON.stringify(futurePayments));
+  }, [futurePayments]);
 
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_of_connections', JSON.stringify(openFinanceConnections));
-  }, [openFinanceConnections, user]);
+    safeStorage.setItem('finflow_of_connections', JSON.stringify(openFinanceConnections));
+  }, [openFinanceConnections]);
 
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_categories', JSON.stringify(categories));
-  }, [categories, user]);
+    safeStorage.setItem('finflow_categories', JSON.stringify(categories));
+  }, [categories]);
 
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_notification_settings', JSON.stringify(notificationSettings));
-  }, [notificationSettings, user]);
+    safeStorage.setItem('finflow_notification_settings', JSON.stringify(notificationSettings));
+  }, [notificationSettings]);
 
   useEffect(() => {
-    if (!user) localStorage.setItem('finflow_notification_logs', JSON.stringify(notificationLogs));
-  }, [notificationLogs, user]);
+    safeStorage.setItem('finflow_notification_logs', JSON.stringify(notificationLogs));
+  }, [notificationLogs]);
 
-  // Migration Helper: Force push local state to Cloud Firestore
+  // Automatic transfer: 5 days before a Debt/Loan installment is due, transfer it to Future Payments (Contas a Pagar)
+  useEffect(() => {
+    if (!debts || debts.length === 0) return;
+
+    const toTransfer = findDebtsDueForAutoTransfer(
+      debts,
+      futurePayments,
+      DEBT_TRANSFER_ADVANCE_DAYS
+    );
+    if (toTransfer.length === 0) return;
+
+    setFuturePayments((prev) => {
+      const existingIds = new Set(prev.map((p) => p.id));
+      const uniqueNew = toTransfer.filter((p) => !existingIds.has(p.id));
+      if (uniqueNew.length === 0) return prev;
+      if (user) {
+        uniqueNew.forEach((pmt) => {
+          saveFuturePaymentDoc(user.uid, pmt).catch((err) =>
+            console.warn('Error persisting auto-transferred debt payment:', err)
+          );
+        });
+      }
+      return [...prev, ...uniqueNew];
+    });
+  }, [debts, futurePayments, user]);
+
+  // Migration Helper: Force push local state to Cloud SQL PostgreSQL
   const handleMigrateLocalToCloud = async () => {
     if (!user) return;
     await seedInitialUserData(user.uid, {
@@ -302,6 +634,117 @@ export default function App() {
       notificationLogs,
     });
     triggerSyncNotification();
+  };
+
+  // Manual Import from Legacy Firebase Firestore -> Cloud SQL PostgreSQL
+  const handleImportFromFirestore = async (): Promise<LegacyFirestoreImportSummary> => {
+    if (!user) {
+      throw new Error('Faça login com sua conta para importar dados do Firestore.');
+    }
+    const summary = await importUserDataFromLegacyFirestore(user.uid, { replaceExisting: true });
+    if (summary.imported) {
+      triggerSyncNotification();
+    }
+    return summary;
+  };
+
+  // Export full backup as JSON file
+  const handleExportBackupJson = () => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      version: 2,
+      accounts,
+      bankTransactions,
+      cards,
+      cardTransactions,
+      debts,
+      investments,
+      investmentTransactions,
+      futurePayments,
+      openFinanceConnections,
+      categories,
+      notificationSettings,
+      notificationLogs,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `finflow-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  };
+
+  // Import full backup from JSON file and persist to Cloud SQL PostgreSQL
+  const handleImportBackupJson = async (rawJson: string): Promise<string> => {
+    let parsed: any;
+    try {
+      parsed = JSON.parse(rawJson);
+    } catch {
+      throw new Error('Arquivo JSON inválido. Verifique o arquivo selecionado.');
+    }
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Estrutura de backup inválida.');
+    }
+
+    const nextAccounts = Array.isArray(parsed.accounts) ? dedupeById<BankAccount>(parsed.accounts) : accounts;
+    const nextBankTxs = Array.isArray(parsed.bankTransactions)
+      ? dedupeById<BankTransaction>(parsed.bankTransactions)
+      : bankTransactions;
+    const nextCards = Array.isArray(parsed.cards) ? dedupeById<CreditCard>(parsed.cards) : cards;
+    const nextCardTxs = Array.isArray(parsed.cardTransactions)
+      ? dedupeById<CardTransaction>(parsed.cardTransactions)
+      : cardTransactions;
+    const nextDebts = Array.isArray(parsed.debts) ? dedupeById<Debt>(parsed.debts) : debts;
+    const nextInvs = Array.isArray(parsed.investments) ? dedupeById<Investment>(parsed.investments) : investments;
+    const nextInvTxs = Array.isArray(parsed.investmentTransactions)
+      ? dedupeById<InvestmentTransaction>(parsed.investmentTransactions)
+      : investmentTransactions;
+    const nextFuture = Array.isArray(parsed.futurePayments)
+      ? dedupeById<FuturePayment>(parsed.futurePayments)
+      : futurePayments;
+    const nextOf = Array.isArray(parsed.openFinanceConnections)
+      ? dedupeById<OpenFinanceConnection>(parsed.openFinanceConnections)
+      : openFinanceConnections;
+    const nextCats = Array.isArray(parsed.categories) ? dedupeById<CategoryItem>(parsed.categories) : categories;
+    const nextSettings = parsed.notificationSettings || notificationSettings;
+    const nextLogs = Array.isArray(parsed.notificationLogs) ? parsed.notificationLogs : notificationLogs;
+
+    if (user) {
+      await zeroUserFinancialData(user.uid);
+      await seedInitialUserData(user.uid, {
+        accounts: nextAccounts,
+        bankTransactions: nextBankTxs,
+        cards: nextCards,
+        cardTransactions: nextCardTxs,
+        debts: nextDebts,
+        investments: nextInvs,
+        investmentTransactions: nextInvTxs,
+        futurePayments: nextFuture,
+        openFinanceConnections: nextOf,
+        categories: nextCats,
+        notificationSettings: nextSettings,
+        notificationLogs: nextLogs,
+      });
+    }
+
+    setAccounts(nextAccounts);
+    setBankTransactions(nextBankTxs);
+    setCards(nextCards);
+    setCardTransactions(nextCardTxs);
+    setDebts(nextDebts);
+    setInvestments(nextInvs);
+    setInvestmentTransactions(nextInvTxs);
+    setFuturePayments(nextFuture);
+    setOpenFinanceConnections(nextOf);
+    setCategories(nextCats);
+    setNotificationSettings(nextSettings);
+    setNotificationLogs(nextLogs);
+    triggerSyncNotification();
+
+    return `Backup restaurado com sucesso: ${nextAccounts.length} conta(s), ${nextCards.length} cartão(ões), ${nextBankTxs.length + nextCardTxs.length} lançamento(s) e ${nextDebts.length} dívida(s).`;
   };
 
   // Calculate Net Worth for Navbar summary
@@ -334,21 +777,19 @@ export default function App() {
 
   const handleClearNotificationLogs = () => {
     setNotificationLogs([]);
-    if (!user) {
-      localStorage.removeItem('finflow_notification_logs');
-    }
+    safeStorage.setItem('finflow_notification_logs', JSON.stringify([]));
   };
 
   // Handlers for Accounts (CRUD)
   const handleAddAccount = (acc: Omit<BankAccount, 'id'>) => {
     const newAcc: BankAccount = {
       ...acc,
-      id: Date.now(),
+      id: `acc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     };
     if (user) {
       saveBankAccountDoc(user.uid, newAcc);
     }
-    setAccounts((prev) => [...prev, newAcc]);
+    setAccounts((prev) => upsertById(prev, newAcc));
   };
 
   const handleEditAccount = (updatedAcc: BankAccount) => {
@@ -358,20 +799,21 @@ export default function App() {
     setAccounts((prev) => prev.map((a) => (a.id === updatedAcc.id ? updatedAcc : a)));
   };
 
-  const handleDeleteAccount = (id: number | string) => {
+  const handleDeleteAccount = (id: string) => {
+    const cleanId = typeof id === 'string' ? id.trim() : '';
+    if (!cleanId) return;
+    const linkedCardIds = new Set(cards.filter((c) => c.bankId === cleanId).map((c) => c.id));
     if (user) {
-      deleteBankAccountDoc(user.uid, id);
-      bankTransactions.filter((t) => t.accountId === id).forEach((t) => deleteBankTransactionDoc(user.uid, t.id));
-      const linkedCardIds = new Set(cards.filter((c) => c.bankId === id).map((c) => c.id));
+      deleteBankAccountDoc(user.uid, cleanId);
+      bankTransactions.filter((t) => t.accountId === cleanId).forEach((t) => deleteBankTransactionDoc(user.uid, t.id));
       if (linkedCardIds.size > 0) {
         cards.filter((c) => linkedCardIds.has(c.id)).forEach((c) => deleteCreditCardDoc(user.uid, c.id));
         cardTransactions.filter((t) => linkedCardIds.has(t.cardId)).forEach((t) => deleteCardTransactionDoc(user.uid, t.id));
       }
     }
-    setAccounts((prev) => prev.filter((a) => a.id !== id));
-    setBankTransactions((prev) => prev.filter((t) => t.accountId !== id));
+    setAccounts((prev) => prev.filter((a) => a.id !== cleanId));
+    setBankTransactions((prev) => prev.filter((t) => t.accountId !== cleanId));
 
-    const linkedCardIds = new Set(cards.filter((c) => c.bankId === id).map((c) => c.id));
     if (linkedCardIds.size > 0) {
       setCards((prev) => prev.filter((c) => !linkedCardIds.has(c.id)));
       setCardTransactions((prev) => prev.filter((t) => !linkedCardIds.has(t.cardId)));
@@ -381,12 +823,23 @@ export default function App() {
   const handleAddBankTx = (tx: Omit<BankTransaction, 'id'>) => {
     const newTx: BankTransaction = {
       ...tx,
-      id: Date.now(),
+      id: `tx_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
     };
     if (user) {
       saveBankTransactionDoc(user.uid, newTx);
     }
-    setBankTransactions((prev) => [newTx, ...prev]);
+    setBankTransactions((prev) => upsertById(prev, newTx, true));
+  };
+
+  const handleAddBankTxs = (txs: Omit<BankTransaction, 'id'>[]) => {
+    const newTxs: BankTransaction[] = txs.map((tx, idx) => ({
+      ...tx,
+      id: `tx_${Date.now()}_${idx}_${Math.random().toString(36).substr(2, 4)}`,
+    }));
+    if (user) {
+      newTxs.forEach((t) => saveBankTransactionDoc(user.uid, t));
+    }
+    setBankTransactions((prev) => upsertManyById(prev, newTxs, true));
   };
 
   const handleEditBankTx = (updatedTx: BankTransaction) => {
@@ -396,23 +849,25 @@ export default function App() {
     setBankTransactions((prev) => prev.map((t) => (t.id === updatedTx.id ? updatedTx : t)));
   };
 
-  const handleDeleteBankTx = (id: number | string) => {
+  const handleDeleteBankTx = (id: string) => {
+    const cleanId = typeof id === 'string' ? id.trim() : '';
+    if (!cleanId) return;
     if (user) {
-      deleteBankTransactionDoc(user.uid, id);
+      deleteBankTransactionDoc(user.uid, cleanId);
     }
-    setBankTransactions((prev) => prev.filter((t) => t.id !== id));
+    setBankTransactions((prev) => prev.filter((t) => t.id !== cleanId));
   };
 
   // Handlers for Cards (CRUD)
   const handleAddCard = (card: Omit<CreditCard, 'id'>) => {
     const newCard: CreditCard = {
       ...card,
-      id: Date.now(),
+      id: `card_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     };
     if (user) {
       saveCreditCardDoc(user.uid, newCard);
     }
-    setCards((prev) => [...prev, newCard]);
+    setCards((prev) => upsertById(prev, newCard));
   };
 
   const handleEditCard = (updatedCard: CreditCard) => {
@@ -422,24 +877,26 @@ export default function App() {
     setCards((prev) => prev.map((c) => (c.id === updatedCard.id ? updatedCard : c)));
   };
 
-  const handleDeleteCard = (id: number | string) => {
+  const handleDeleteCard = (id: string) => {
+    const cleanId = typeof id === 'string' ? id.trim() : '';
+    if (!cleanId) return;
     if (user) {
-      deleteCreditCardDoc(user.uid, id);
-      cardTransactions.filter((t) => t.cardId === id).forEach((t) => deleteCardTransactionDoc(user.uid, t.id));
+      deleteCreditCardDoc(user.uid, cleanId);
+      cardTransactions.filter((t) => t.cardId === cleanId).forEach((t) => deleteCardTransactionDoc(user.uid, t.id));
     }
-    setCards((prev) => prev.filter((c) => c.id !== id));
-    setCardTransactions((prev) => prev.filter((t) => t.cardId !== id));
+    setCards((prev) => prev.filter((c) => c.id !== cleanId));
+    setCardTransactions((prev) => prev.filter((t) => t.cardId !== cleanId));
   };
 
   const handleAddCardTx = (tx: Omit<CardTransaction, 'id'>) => {
     const newTx: CardTransaction = {
       ...tx,
-      id: Date.now(),
+      id: `ctx_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
     };
     if (user) {
       saveCardTransactionDoc(user.uid, newTx);
     }
-    setCardTransactions((prev) => [newTx, ...prev]);
+    setCardTransactions((prev) => upsertById(prev, newTx, true));
   };
 
   const handleEditCardTx = (updatedTx: CardTransaction) => {
@@ -449,23 +906,25 @@ export default function App() {
     setCardTransactions((prev) => prev.map((t) => (t.id === updatedTx.id ? updatedTx : t)));
   };
 
-  const handleDeleteCardTx = (id: number | string) => {
+  const handleDeleteCardTx = (id: string) => {
+    const cleanId = typeof id === 'string' ? id.trim() : '';
+    if (!cleanId) return;
     if (user) {
-      deleteCardTransactionDoc(user.uid, id);
+      deleteCardTransactionDoc(user.uid, cleanId);
     }
-    setCardTransactions((prev) => prev.filter((t) => t.id !== id));
+    setCardTransactions((prev) => prev.filter((t) => t.id !== cleanId));
   };
 
   // Handlers for Investments (CRUD)
   const handleAddInvestment = (inv: Omit<Investment, 'id'>) => {
     const newInv: Investment = {
       ...inv,
-      id: Date.now(),
+      id: `inv_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     };
     if (user) {
       saveInvestmentDoc(user.uid, newInv);
     }
-    setInvestments((prev) => [...prev, newInv]);
+    setInvestments((prev) => upsertById(prev, newInv));
   };
 
   const handleEditInvestment = (updatedInv: Investment) => {
@@ -475,24 +934,26 @@ export default function App() {
     setInvestments((prev) => prev.map((i) => (i.id === updatedInv.id ? updatedInv : i)));
   };
 
-  const handleDeleteInvestment = (id: number | string) => {
+  const handleDeleteInvestment = (id: string) => {
+    const cleanId = typeof id === 'string' ? id.trim() : '';
+    if (!cleanId) return;
     if (user) {
-      deleteInvestmentDoc(user.uid, id);
-      investmentTransactions.filter((t) => t.investmentId === id).forEach((t) => deleteInvestmentTransactionDoc(user.uid, t.id));
+      deleteInvestmentDoc(user.uid, cleanId);
+      investmentTransactions.filter((t) => t.investmentId === cleanId).forEach((t) => deleteInvestmentTransactionDoc(user.uid, t.id));
     }
-    setInvestments((prev) => prev.filter((i) => i.id !== id));
-    setInvestmentTransactions((prev) => prev.filter((t) => t.investmentId !== id));
+    setInvestments((prev) => prev.filter((i) => i.id !== cleanId));
+    setInvestmentTransactions((prev) => prev.filter((t) => t.investmentId !== cleanId));
   };
 
   const handleAddInvestmentTx = (tx: Omit<InvestmentTransaction, 'id'>) => {
     const newTx: InvestmentTransaction = {
       ...tx,
-      id: Date.now(),
+      id: `itx_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
     };
     if (user) {
       saveInvestmentTransactionDoc(user.uid, newTx);
     }
-    setInvestmentTransactions((prev) => [newTx, ...prev]);
+    setInvestmentTransactions((prev) => upsertById(prev, newTx, true));
   };
 
   const handleEditInvestmentTx = (updatedTx: InvestmentTransaction) => {
@@ -502,11 +963,13 @@ export default function App() {
     setInvestmentTransactions((prev) => prev.map((t) => (t.id === updatedTx.id ? updatedTx : t)));
   };
 
-  const handleDeleteInvestmentTx = (id: number | string) => {
+  const handleDeleteInvestmentTx = (id: string) => {
+    const cleanId = typeof id === 'string' ? id.trim() : '';
+    if (!cleanId) return;
     if (user) {
-      deleteInvestmentTransactionDoc(user.uid, id);
+      deleteInvestmentTransactionDoc(user.uid, cleanId);
     }
-    setInvestmentTransactions((prev) => prev.filter((t) => t.id !== id));
+    setInvestmentTransactions((prev) => prev.filter((t) => t.id !== cleanId));
   };
 
   // Handlers for Debts & Loans / Dívidas e Empréstimos (CRUD & Payment)
@@ -525,14 +988,33 @@ export default function App() {
     });
   };
 
-  const handleDeleteDebt = async (debtId: number | string) => {
+  const handleDeleteDebt = async (debtId: string) => {
     if (user) {
       await deleteDebtDoc(user.uid, debtId);
     }
     setDebts((prev) => prev.filter((d) => d.id !== debtId));
   };
 
-  const handlePayDebtInstallment = async (debt: Debt, accountId?: BankAccount['id']) => {
+  const handleTransferDebtToFuturePayments = async (debt: Debt) => {
+    const resolved = resolveNextDebtDueDate(debt, futurePayments);
+    if (!resolved) return;
+
+    const existing = hasTransferredPaymentForDebt(debt, futurePayments, resolved);
+    if (existing) return;
+
+    const newPayment = buildFuturePaymentFromDebt(debt, resolved);
+    undismissDebtTransferId(newPayment.id);
+
+    if (user) {
+      await saveFuturePaymentDoc(user.uid, newPayment);
+    }
+    setFuturePayments((prev) => {
+      if (prev.some((p) => p.id === newPayment.id)) return prev;
+      return [...prev, newPayment];
+    });
+  };
+
+  const handlePayDebtInstallment = async (debt: Debt, accountId?: string) => {
     const nextInstallment = (debt.currentInstallment || 0) + 1;
     const newStatus = nextInstallment >= debt.totalInstallments ? 'Quitado' : 'Ativo';
     const updatedDebt: Debt = {
@@ -544,15 +1026,40 @@ export default function App() {
 
     await handleSaveDebt(updatedDebt);
 
+    const today = new Date().toISOString().split('T')[0];
+
+    // If this installment was already transferred to Contas a Pagar, mark it as Pago to avoid duplicate alerts
+    const linkedAutoId = buildDebtAutoPaymentId(debt.id, nextInstallment);
+    const matchingFuture = futurePayments.find(
+      (p) =>
+        p.status !== 'Pago' &&
+        (p.id === linkedAutoId ||
+          (extractLinkedDebtId(p) === debt.id && p.currentInstallment === nextInstallment))
+    );
+    if (matchingFuture) {
+      const settledFuture: FuturePayment = {
+        ...matchingFuture,
+        status: 'Pago',
+        paymentDate: today,
+        paidAmount: Math.abs(debt.installmentAmount),
+        paidBankAccountId: accountId || accounts[0]?.id || '',
+      };
+      if (user) {
+        saveFuturePaymentDoc(user.uid, settledFuture);
+      }
+      setFuturePayments((prev) =>
+        prev.map((p) => (p.id === matchingFuture.id ? settledFuture : p))
+      );
+    }
+
     // If user selected a bank account, register a bank transaction debit
     if (accountId) {
-      const today = new Date().toISOString().split('T')[0];
       handleAddBankTx({
         accountId,
         date: today,
         description: `Parcela ${nextInstallment}/${debt.totalInstallments} - ${debt.creditor}`,
         amount: -Math.abs(debt.installmentAmount),
-        category: 'Empréstimos / Dívidas',
+        category: debt.category || 'Empréstimos / Dívidas',
         type: 'Boleto',
         status: 'Concluído',
         notes: `Pagamento de parcela contratual (${debt.category || 'Empréstimo'})`,
@@ -564,12 +1071,23 @@ export default function App() {
   const handleAddFuturePayment = (payment: Omit<FuturePayment, 'id'>) => {
     const newPmt: FuturePayment = {
       ...payment,
-      id: Date.now(),
+      id: `pmt_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
     };
     if (user) {
       saveFuturePaymentDoc(user.uid, newPmt);
     }
-    setFuturePayments((prev) => [...prev, newPmt]);
+    setFuturePayments((prev) => upsertById(prev, newPmt));
+  };
+
+  const handleAddFuturePayments = (payments: Omit<FuturePayment, 'id'>[]) => {
+    const newPmts: FuturePayment[] = payments.map((payment, idx) => ({
+      ...payment,
+      id: `pmt_${Date.now()}_${idx}_${Math.random().toString(36).substr(2, 4)}`,
+    }));
+    if (user) {
+      newPmts.forEach((p) => saveFuturePaymentDoc(user.uid, p));
+    }
+    setFuturePayments((prev) => upsertManyById(prev, newPmts));
   };
 
   const handleEditFuturePayment = (updatedPmt: FuturePayment) => {
@@ -579,37 +1097,31 @@ export default function App() {
     setFuturePayments((prev) => prev.map((p) => (p.id === updatedPmt.id ? updatedPmt : p)));
   };
 
-  const handleDeleteFuturePayment = (id: number | string) => {
-    if (user) {
-      deleteFuturePaymentDoc(user.uid, id);
+  const handleDeleteFuturePayment = (id: string) => {
+    const cleanId = typeof id === 'string' ? id.trim() : '';
+    if (!cleanId) return;
+    if (cleanId.startsWith('debt_auto_')) {
+      dismissDebtTransferId(cleanId);
     }
-    setFuturePayments((prev) => prev.filter((p) => p.id !== id));
+    if (user) {
+      deleteFuturePaymentDoc(user.uid, cleanId);
+    }
+    setFuturePayments((prev) => prev.filter((p) => p.id !== cleanId));
   };
 
   // Pay Payment Handler
   const handlePayPayment = (
     paymentIdOrDetails:
-      | FuturePayment['id']
-      | {
-          paymentId: FuturePayment['id'];
-          paymentDate: string;
-          accountId?: BankAccount['id'];
-          bankAccountId?: BankAccount['id'];
-          paidAmount: number;
-        },
-    detailsParam?: {
-      paymentDate: string;
-      bankAccountId?: BankAccount['id'];
-      accountId?: BankAccount['id'];
-      paidAmount: number;
-    }
+      | string
+      | { paymentId: string; paymentDate: string; accountId?: string; bankAccountId?: string; paidAmount: number },
+    detailsParam?: { paymentDate: string; bankAccountId?: string; accountId?: string; paidAmount: number }
   ) => {
-    let paymentId: FuturePayment['id'] | '' = '';
+    let paymentId = '';
     let paymentDate = new Date().toISOString().split('T')[0];
-    let accountId: BankAccount['id'] | '' = '';
+    let accountId = '';
     let paidAmount = 0;
 
-    if (typeof paymentIdOrDetails !== 'object') {
+    if (typeof paymentIdOrDetails === 'string') {
       paymentId = paymentIdOrDetails;
       if (detailsParam) {
         paymentDate = detailsParam.paymentDate || paymentDate;
@@ -639,7 +1151,7 @@ export default function App() {
 
     // 1. Add credit (positive) or debit (negative) transaction to Bank Account
     const newBankTx: BankTransaction = {
-      id: Date.now(),
+      id: `tx_pay_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
       accountId: targetAccountId,
       date: paymentDate,
       description: `${descPrefix} ${pmt.description}`,
@@ -663,32 +1175,68 @@ export default function App() {
     }
     setBankTransactions((prev) => [newBankTx, ...prev]);
     setFuturePayments((prev) => prev.map((p) => (p.id === paymentId ? updatedPmt : p)));
+
+    // Bidirectional sync: if this payment came from Debts/Loans, advance the debt's installment counter
+    const linkedDebtId = extractLinkedDebtId(pmt);
+    if (linkedDebtId) {
+      const targetDebt = debts.find((d) => d.id === linkedDebtId);
+      if (targetDebt) {
+        const nextInst = Math.min(
+          targetDebt.totalInstallments,
+          Math.max(
+            targetDebt.currentInstallment || 0,
+            pmt.currentInstallment || (targetDebt.currentInstallment || 0) + 1
+          )
+        );
+        const nextDebtStatus = nextInst >= targetDebt.totalInstallments ? 'Quitado' : 'Ativo';
+        const updatedDebt: Debt = {
+          ...targetDebt,
+          currentInstallment: nextInst,
+          status: nextDebtStatus,
+          updatedAt: new Date().toISOString(),
+        };
+        if (user) {
+          saveDebtDoc(user.uid, updatedDebt);
+        }
+        setDebts((prev) => prev.map((d) => (d.id === targetDebt.id ? updatedDebt : d)));
+      }
+    }
   };
 
   // Batch Import from Smart Reader
-  const handleBatchImportBankTransactions = (accountId: number | string, items: ParsedStatementItem[]) => {
-    const newTxs: BankTransaction[] = items.map((item) => ({
-      id: Date.now(),
-      accountId,
+  const handleBatchImportBankTransactions = (accountId: string, items: ParsedStatementItem[]) => {
+    // If accountId is empty, fallback to first available account
+    const validAccountId = accountId || accounts[0]?.id || '';
+    const filteredItems = items.filter((item) => !isArtifactTransaction(item.description));
+
+    const newTxs: BankTransaction[] = filteredItems.map((item) => ({
+      id: `tx_batch_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      accountId: validAccountId,
       date: item.date,
       description: item.description,
-      amount: item.amount,
+      amount: item.amount === 0 ? 0 : (item.isExpense ? -Math.abs(item.amount) : Math.abs(item.amount)),
       category: item.category,
       type: item.type,
       status: 'Concluído',
     }));
 
-    if (user) {
-      newTxs.forEach((tx) => saveBankTransactionDoc(user.uid, tx));
-    } else {
-      setBankTransactions((prev) => [...newTxs, ...prev]);
+    if (user && newTxs.length > 0) {
+      saveBankTransactionsBatch(user.uid, newTxs);
     }
+    // Always update local React state and storage so transactions appear immediately and persist
+    setBankTransactions((prev) => {
+      const updated = upsertManyById(prev, newTxs, true);
+      safeStorage.setItem('finflow_bank_txs', JSON.stringify(updated));
+      return updated;
+    });
   };
 
-  const handleBatchImportCardTransactions = (cardId: number | string, items: ParsedStatementItem[]) => {
-    const newCardTxs: CardTransaction[] = items.map((item) => ({
-      id: Date.now(),
-      cardId,
+  const handleBatchImportCardTransactions = (cardId: string, items: ParsedStatementItem[]) => {
+    const validCardId = cardId || cards[0]?.id || '';
+    const filteredItems = items.filter((item) => !isArtifactTransaction(item.description));
+    const newCardTxs: CardTransaction[] = filteredItems.map((item) => ({
+      id: `ctx_batch_${Date.now()}_${Math.random().toString(36).substr(2, 5)}`,
+      cardId: validCardId,
       date: item.date,
       description: item.description,
       amount: Math.abs(item.amount),
@@ -700,10 +1248,13 @@ export default function App() {
     }));
 
     if (user) {
-      newCardTxs.forEach((tx) => saveCardTransactionDoc(user.uid, tx));
-    } else {
-      setCardTransactions((prev) => [...newCardTxs, ...prev]);
+      saveCardTransactionsBatch(user.uid, newCardTxs);
     }
+    setCardTransactions((prev) => {
+      const updated = upsertManyById(prev, newCardTxs, true);
+      safeStorage.setItem('finflow_card_txs', JSON.stringify(updated));
+      return updated;
+    });
   };
 
   // Open Finance Sync Simulation
@@ -726,12 +1277,12 @@ export default function App() {
   const handleAddCategory = (cat: Omit<CategoryItem, 'id'>) => {
     const newCat: CategoryItem = {
       ...cat,
-      id: Date.now(),
+      id: `cat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     };
     if (user) {
       saveCategoryDoc(user.uid, newCat);
     }
-    setCategories((prev) => [...prev, newCat]);
+    setCategories((prev) => upsertById(prev, newCat));
   };
 
   const handleEditCategory = (updatedCat: CategoryItem) => {
@@ -741,11 +1292,13 @@ export default function App() {
     setCategories((prev) => prev.map((c) => (c.id === updatedCat.id ? updatedCat : c)));
   };
 
-  const handleDeleteCategory = (id: number | string) => {
+  const handleDeleteCategory = (id: string) => {
+    const cleanId = typeof id === 'string' ? id.trim() : '';
+    if (!cleanId) return;
     if (user) {
-      deleteCategoryDoc(user.uid, id);
+      deleteCategoryDoc(user.uid, cleanId);
     }
-    setCategories((prev) => prev.filter((c) => c.id !== id));
+    setCategories((prev) => prev.filter((c) => c.id !== cleanId));
   };
 
   // Reset Data to Defaults
@@ -766,21 +1319,32 @@ export default function App() {
         notificationSettings: INITIAL_NOTIFICATION_SETTINGS,
         notificationLogs: INITIAL_NOTIFICATION_LOGS,
       });
-    } else {
-      setAccounts(INITIAL_BANK_ACCOUNTS);
-      setBankTransactions(INITIAL_BANK_TRANSACTIONS);
-      setCards(INITIAL_CREDIT_CARDS);
-      setCardTransactions(INITIAL_CARD_TRANSACTIONS);
-      setDebts(INITIAL_DEBTS);
-      setInvestments(INITIAL_INVESTMENTS);
-      setInvestmentTransactions(INITIAL_INVESTMENT_TRANSACTIONS);
-      setFuturePayments(INITIAL_FUTURE_PAYMENTS);
-      setOpenFinanceConnections(INITIAL_OPEN_FINANCE_CONNECTIONS);
-      setCategories(INITIAL_CATEGORIES);
-      setNotificationSettings(INITIAL_NOTIFICATION_SETTINGS);
-      setNotificationLogs(INITIAL_NOTIFICATION_LOGS);
-      localStorage.clear();
     }
+    setAccounts(INITIAL_BANK_ACCOUNTS);
+    setBankTransactions(INITIAL_BANK_TRANSACTIONS);
+    setCards(INITIAL_CREDIT_CARDS);
+    setCardTransactions(INITIAL_CARD_TRANSACTIONS);
+    setDebts(INITIAL_DEBTS);
+    setInvestments(INITIAL_INVESTMENTS);
+    setInvestmentTransactions(INITIAL_INVESTMENT_TRANSACTIONS);
+    setFuturePayments(INITIAL_FUTURE_PAYMENTS);
+    setOpenFinanceConnections(INITIAL_OPEN_FINANCE_CONNECTIONS);
+    setCategories(INITIAL_CATEGORIES);
+    setNotificationSettings(INITIAL_NOTIFICATION_SETTINGS);
+    setNotificationLogs(INITIAL_NOTIFICATION_LOGS);
+
+    safeStorage.setItem('finflow_accounts', JSON.stringify(INITIAL_BANK_ACCOUNTS));
+    safeStorage.setItem('finflow_bank_txs', JSON.stringify(INITIAL_BANK_TRANSACTIONS));
+    safeStorage.setItem('finflow_cards', JSON.stringify(INITIAL_CREDIT_CARDS));
+    safeStorage.setItem('finflow_card_txs', JSON.stringify(INITIAL_CARD_TRANSACTIONS));
+    safeStorage.setItem('finflow_debts', JSON.stringify(INITIAL_DEBTS));
+    safeStorage.setItem('finflow_investments', JSON.stringify(INITIAL_INVESTMENTS));
+    safeStorage.setItem('finflow_inv_txs', JSON.stringify(INITIAL_INVESTMENT_TRANSACTIONS));
+    safeStorage.setItem('finflow_future_payments', JSON.stringify(INITIAL_FUTURE_PAYMENTS));
+    safeStorage.setItem('finflow_of_connections', JSON.stringify(INITIAL_OPEN_FINANCE_CONNECTIONS));
+    safeStorage.setItem('finflow_categories', JSON.stringify(INITIAL_CATEGORIES));
+    safeStorage.setItem('finflow_notification_settings', JSON.stringify(INITIAL_NOTIFICATION_SETTINGS));
+    safeStorage.setItem('finflow_notification_logs', JSON.stringify(INITIAL_NOTIFICATION_LOGS));
   };
 
   // Massive stress testing handlers
@@ -820,6 +1384,124 @@ export default function App() {
       }
       return updated;
     });
+  };
+
+  // CLEAR TABLE HANDLERS FOR EACH USER & EACH TABLE
+  const handleClearFuturePayments = async () => {
+    setFuturePayments([]);
+    safeStorage.setItem('finflow_future_payments', JSON.stringify([]));
+    if (user?.uid) {
+      await clearUserTableCollection(user.uid, 'futurePayments');
+    }
+  };
+
+  const handleClearDebts = async () => {
+    setDebts([]);
+    safeStorage.setItem('finflow_debts', JSON.stringify([]));
+    if (user?.uid) {
+      await clearUserTableCollection(user.uid, 'debts');
+    }
+  };
+
+  const handleClearAccountTransactions = async (accountId?: string) => {
+    if (accountId) {
+      setBankTransactions((prev) => {
+        const updated = prev.filter((t) => t.accountId !== accountId);
+        safeStorage.setItem('finflow_bank_txs', JSON.stringify(updated));
+        return updated;
+      });
+      if (user?.uid) {
+        await clearAccountTransactions(user.uid, accountId);
+      }
+    } else {
+      setBankTransactions([]);
+      safeStorage.setItem('finflow_bank_txs', JSON.stringify([]));
+      if (user?.uid) {
+        await clearUserTableCollection(user.uid, 'bankTransactions');
+      }
+    }
+  };
+
+  const handleClearAllAccounts = async () => {
+    setAccounts([]);
+    setBankTransactions([]);
+    safeStorage.setItem('finflow_accounts', JSON.stringify([]));
+    safeStorage.setItem('finflow_bank_txs', JSON.stringify([]));
+    if (user?.uid) {
+      await clearUserTableCollection(user.uid, 'accounts');
+      await clearUserTableCollection(user.uid, 'bankTransactions');
+    }
+  };
+
+  const handleClearCardTransactions = async (cardId?: string) => {
+    if (cardId) {
+      setCardTransactions((prev) => {
+        const updated = prev.filter((t) => t.cardId !== cardId);
+        safeStorage.setItem('finflow_card_txs', JSON.stringify(updated));
+        return updated;
+      });
+      if (user?.uid) {
+        await clearCardTransactions(user.uid, cardId);
+      }
+    } else {
+      setCardTransactions([]);
+      safeStorage.setItem('finflow_card_txs', JSON.stringify([]));
+      if (user?.uid) {
+        await clearUserTableCollection(user.uid, 'cardTransactions');
+      }
+    }
+  };
+
+  const handleClearAllCards = async () => {
+    setCards([]);
+    setCardTransactions([]);
+    safeStorage.setItem('finflow_cards', JSON.stringify([]));
+    safeStorage.setItem('finflow_card_txs', JSON.stringify([]));
+    if (user?.uid) {
+      await clearUserTableCollection(user.uid, 'cards');
+      await clearUserTableCollection(user.uid, 'cardTransactions');
+    }
+  };
+
+  const handleClearInvestmentTransactions = async (investmentId?: string) => {
+    if (investmentId) {
+      setInvestmentTransactions((prev) => {
+        const updated = prev.filter((t) => t.investmentId !== investmentId);
+        safeStorage.setItem('finflow_inv_txs', JSON.stringify(updated));
+        return updated;
+      });
+      if (user?.uid) {
+        await clearInvestmentTransactions(user.uid, investmentId);
+      }
+    } else {
+      setInvestmentTransactions([]);
+      safeStorage.setItem('finflow_inv_txs', JSON.stringify([]));
+      if (user?.uid) {
+        await clearUserTableCollection(user.uid, 'investmentTransactions');
+      }
+    }
+  };
+
+  const handleClearAllInvestments = async () => {
+    setInvestments([]);
+    setInvestmentTransactions([]);
+    safeStorage.setItem('finflow_investments', JSON.stringify([]));
+    safeStorage.setItem('finflow_inv_txs', JSON.stringify([]));
+    if (user?.uid) {
+      await clearUserTableCollection(user.uid, 'investments');
+      await clearUserTableCollection(user.uid, 'investmentTransactions');
+    }
+  };
+
+  const handleResetCategories = async () => {
+    setCategories(INITIAL_CATEGORIES);
+    localStorage.setItem('finflow_categories', JSON.stringify(INITIAL_CATEGORIES));
+    if (user?.uid) {
+      await clearUserTableCollection(user.uid, 'categories');
+      for (const cat of INITIAL_CATEGORIES) {
+        await saveCategoryDoc(user.uid, cat);
+      }
+    }
   };
 
   // Modal Opener for Statement Auditing
@@ -898,9 +1580,13 @@ export default function App() {
             onEditAccount={handleEditAccount}
             onDeleteAccount={handleDeleteAccount}
             onAddTransaction={handleAddBankTx}
+            onAddTransactions={handleAddBankTxs}
             onEditTransaction={handleEditBankTx}
             onDeleteTransaction={handleDeleteBankTx}
             onOpenStatementModal={(type, entity) => handleOpenStatementModal(type, entity)}
+            onClearAccountTransactions={handleClearAccountTransactions}
+            onClearAllAccounts={handleClearAllAccounts}
+            onOpenSmartReader={() => setActiveTab('smart-reader')}
           />
         )}
 
@@ -916,6 +1602,8 @@ export default function App() {
             onEditCardTransaction={handleEditCardTx}
             onDeleteCardTransaction={handleDeleteCardTx}
             onOpenStatementModal={(type, entity) => handleOpenStatementModal(type, entity)}
+            onClearCardTransactions={handleClearCardTransactions}
+            onClearAllCards={handleClearAllCards}
           />
         )}
 
@@ -923,9 +1611,12 @@ export default function App() {
           <DebtsView
             debts={debts}
             bankAccounts={accounts}
+            futurePayments={futurePayments}
             onSaveDebt={handleSaveDebt}
             onDeleteDebt={handleDeleteDebt}
             onPayInstallment={handlePayDebtInstallment}
+            onTransferToFuturePayments={handleTransferDebtToFuturePayments}
+            onClearDebts={handleClearDebts}
           />
         )}
 
@@ -940,6 +1631,8 @@ export default function App() {
             onEditInvestmentTx={handleEditInvestmentTx}
             onDeleteInvestmentTx={handleDeleteInvestmentTx}
             onOpenStatementModal={(type, entity) => handleOpenStatementModal(type, entity)}
+            onClearInvestmentTransactions={handleClearInvestmentTransactions}
+            onClearAllInvestments={handleClearAllInvestments}
           />
         )}
 
@@ -947,14 +1640,17 @@ export default function App() {
           <FuturePaymentsView
             futurePayments={futurePayments}
             accounts={accounts}
+            bankTransactions={bankTransactions}
             categories={categories}
             onAddPayment={handleAddFuturePayment}
+            onAddFuturePayments={handleAddFuturePayments}
             onEditPayment={handleEditFuturePayment}
             onDeletePayment={handleDeleteFuturePayment}
             onAddFuturePayment={handleAddFuturePayment}
             onEditFuturePayment={handleEditFuturePayment}
             onDeleteFuturePayment={handleDeleteFuturePayment}
             onPayPayment={handlePayPayment}
+            onClearFuturePayments={handleClearFuturePayments}
           />
         )}
 
@@ -977,6 +1673,7 @@ export default function App() {
             categories={categories}
             onBatchImportBankTransactions={handleBatchImportBankTransactions}
             onBatchImportCardTransactions={handleBatchImportCardTransactions}
+            onNavigateToAccounts={() => setActiveTab('accounts')}
           />
         )}
 
@@ -1006,6 +1703,7 @@ export default function App() {
             onAddCategory={handleAddCategory}
             onEditCategory={handleEditCategory}
             onDeleteCategory={handleDeleteCategory}
+            onResetCategories={handleResetCategories}
           />
         )}
 
@@ -1044,6 +1742,9 @@ export default function App() {
         isOpen={isSyncModalOpen}
         onClose={() => setIsSyncModalOpen(false)}
         onMigrateLocalToCloud={handleMigrateLocalToCloud}
+        onImportFromFirestore={handleImportFromFirestore}
+        onExportBackupJson={handleExportBackupJson}
+        onImportBackupJson={handleImportBackupJson}
         itemsCount={{
           accounts: accounts.length,
           transactions: bankTransactions.length + cardTransactions.length,

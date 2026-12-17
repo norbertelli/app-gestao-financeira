@@ -10,7 +10,6 @@ import {
   CloudCheck,
   CheckCircle2,
   AlertCircle,
-  Laptop,
   Smartphone,
   Shield,
   Phone,
@@ -19,29 +18,67 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { WhatsAppSupportButton, FloatingWhatsAppSupport } from './WhatsAppSupport';
 
-export const AuthView: React.FC = () => {
-  const { loginWithGoogle, loginWithEmail, registerWithEmail, loginAsAdmin, loginAsSuperAdmin, sendPasswordReset, loading } = useAuth();
+function formatAuthError(err: any): string {
+  const code = err?.code || '';
+  if (
+    code === 'auth/user-not-found' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/invalid-credential'
+  ) {
+    return 'E-mail ou senha incorretos. Se sua conta usa login Google, clique em "Continuar com Google" ou use "Esqueci a senha" para criar uma senha.';
+  }
+  if (code === 'auth/email-already-in-use') {
+    return 'Este e-mail já está cadastrado. Faça login ou clique em "Esqueci a senha".';
+  }
+  if (code === 'auth/weak-password') {
+    return 'A senha deve ter pelo menos 6 caracteres.';
+  }
+  if (code === 'auth/operation-not-allowed') {
+    return 'O login por e-mail/senha ainda não está ativado no Firebase Authentication. Use o botão "Continuar com Google" para entrar agora.';
+  }
+  if (code === 'auth/popup-blocked') {
+    return 'O navegador bloqueou a janela de login do Google. Permita pop-ups para este site e tente novamente.';
+  }
+  if (code === 'auth/popup-closed-by-user') {
+    return 'A janela de login com o Google foi fechada antes da conclusão. Tente novamente.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'Este domínio ainda precisa ser autorizado no Firebase Authentication (Domínios autorizados).';
+  }
+  return err?.message || 'Falha na autenticação. Tente novamente.';
+}
 
+export const AuthView: React.FC = () => {
+  const {
+    loginWithGoogle,
+    loginWithEmail,
+    registerWithEmail,
+    loginAsAdmin,
+    loginAsSuperAdmin,
+    sendPasswordReset,
+    loading,
+  } = useAuth();
 
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'admin' | 'forgot-password'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [phone, setPhone] = useState('');
-  const [adminUser, setAdminUser] = useState('admin');
-  const [adminPassword, setAdminPassword] = useState('admin');
+  const [adminUser, setAdminUser] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleGoogleSignIn = async () => {
     setErrorMessage(null);
+    setSuccessMessage(null);
     setIsSubmitting(true);
     try {
       await loginWithGoogle();
     } catch (err: any) {
       console.error('Erro no login Google:', err);
-      setErrorMessage(err.message || 'Falha ao conectar com o Google. Tente novamente.');
+      setErrorMessage(formatAuthError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -50,6 +87,7 @@ export const AuthView: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    setSuccessMessage(null);
     setIsSubmitting(true);
 
     try {
@@ -68,18 +106,12 @@ export const AuthView: React.FC = () => {
         }
         await registerWithEmail(email, password, displayName || 'Usuário FinFlow', phone);
       } else if (authMode === 'admin') {
-
-        const u = adminUser.trim().toLowerCase();
-        const p = adminPassword.trim();
-        if (
-          (u === 'admin' && (p === 'admin' || p === 'admin123' || p === 'admin_master_finflow_2026')) ||
-          (u === 'admin@finflow.app' && (p === 'admin' || p === 'admin_master_finflow_2026')) ||
-          u.includes('admin')
-        ) {
-          await loginAsAdmin(adminUser, adminPassword);
-        } else {
-          setErrorMessage('Credenciais de Administrador inválidas. Use usuário "admin" e senha "admin".');
+        if (!adminUser.trim() || !adminPassword.trim()) {
+          setErrorMessage('Informe o e-mail e a senha do administrador ou clique no botão Google abaixo.');
+          setIsSubmitting(false);
+          return;
         }
+        await loginAsAdmin(adminUser.trim(), adminPassword);
       } else if (authMode === 'forgot-password') {
         if (!email || !email.trim()) {
           setErrorMessage('Por favor, informe seu e-mail para enviarmos o link de recuperação.');
@@ -87,19 +119,13 @@ export const AuthView: React.FC = () => {
           return;
         }
         await sendPasswordReset(email.trim());
-        setSuccessMessage(`Link de redefinição enviado com sucesso para ${email.trim()}! Verifique sua caixa de entrada e spam.`);
+        setSuccessMessage(
+          `Link de redefinição enviado para ${email.trim()}! Verifique sua caixa de entrada e spam.`
+        );
       }
     } catch (err: any) {
       console.error('Erro na autenticação:', err);
-      if (err.code === 'auth/user-not-found' || err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
-        setErrorMessage('E-mail ou senha incorretos. Se não tiver conta, clique em "Criar Conta".');
-      } else if (err.code === 'auth/email-already-in-use') {
-        setErrorMessage('Este e-mail já está cadastrado. Por favor, faça login.');
-      } else if (err.code === 'auth/weak-password') {
-        setErrorMessage('A senha deve ter pelo menos 6 caracteres.');
-      } else {
-        setErrorMessage(err.message || 'Falha na autenticação. Tente novamente.');
-      }
+      setErrorMessage(formatAuthError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -119,7 +145,10 @@ export const AuthView: React.FC = () => {
           </div>
           <div>
             <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-1.5">
-              FinFlow <span className="text-emerald-400 text-xs px-2 py-0.5 bg-emerald-950/80 rounded-md border border-emerald-500/30">Nuvem</span>
+              FinFlow{' '}
+              <span className="text-emerald-400 text-xs px-2 py-0.5 bg-emerald-950/80 rounded-md border border-emerald-500/30">
+                Nuvem
+              </span>
             </h1>
             <p className="text-xs text-slate-400 font-medium">Gestão Financeira & Multi-Dispositivos</p>
           </div>
@@ -128,13 +157,13 @@ export const AuthView: React.FC = () => {
         <h2 className="text-center text-xl font-bold text-slate-200 mt-2">
           {authMode === 'login' && 'Acesse sua conta na Nuvem'}
           {authMode === 'register' && 'Crie sua conta na Nuvem'}
-          {authMode === 'admin' && 'Acesso Painel Administrador'}
+          {authMode === 'admin' && 'Acesso Administrador & Super Admin'}
           {authMode === 'forgot-password' && 'Recuperação de Senha'}
         </h2>
         <p className="text-center text-xs text-slate-400 mt-1">
           {authMode === 'forgot-password'
             ? 'Enviaremos o link seguro de redefinição de senha para o seu e-mail'
-            : 'Seus dados e cadastros sincronizados em tempo real no Firebase'}
+            : 'Seus dados e lançamentos sincronizados com segurança na nuvem'}
         </p>
       </div>
 
@@ -169,7 +198,7 @@ export const AuthView: React.FC = () => {
                   setErrorMessage(null);
                   setSuccessMessage(null);
                 }}
-                className={`py-2 text-xs font-bold rounded-xl transition-all ${
+                className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
                   authMode === 'login'
                     ? 'bg-indigo-600 text-white shadow-md'
                     : 'text-slate-400 hover:text-slate-200'
@@ -185,7 +214,7 @@ export const AuthView: React.FC = () => {
                   setErrorMessage(null);
                   setSuccessMessage(null);
                 }}
-                className={`py-2 text-xs font-bold rounded-xl transition-all ${
+                className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer ${
                   authMode === 'register'
                     ? 'bg-indigo-600 text-white shadow-md'
                     : 'text-slate-400 hover:text-slate-200'
@@ -201,7 +230,7 @@ export const AuthView: React.FC = () => {
                   setErrorMessage(null);
                   setSuccessMessage(null);
                 }}
-                className={`py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1 ${
+                className={`py-2 text-xs font-bold rounded-xl transition-all flex items-center justify-center gap-1 cursor-pointer ${
                   authMode === 'admin'
                     ? 'bg-emerald-600 text-white shadow-md'
                     : 'text-slate-400 hover:text-slate-200'
@@ -213,7 +242,7 @@ export const AuthView: React.FC = () => {
             </div>
           )}
 
-          {/* Quick Google Sign In */}
+          {/* Quick Google Sign In (available on Login and Register) */}
           {authMode !== 'admin' && authMode !== 'forgot-password' && (
             <div className="mb-6">
               <button
@@ -269,7 +298,7 @@ export const AuthView: React.FC = () => {
           {errorMessage && (
             <div className="mb-4 p-3 bg-rose-950/60 border border-rose-800/80 rounded-2xl flex items-start gap-2.5 text-rose-300 text-xs">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-400" />
-              <span>{errorMessage}</span>
+              <span className="leading-relaxed">{errorMessage}</span>
             </div>
           )}
 
@@ -280,10 +309,10 @@ export const AuthView: React.FC = () => {
                 <div className="p-3.5 bg-indigo-950/40 border border-indigo-600/30 rounded-2xl text-xs text-indigo-200 mb-2">
                   <p className="font-semibold flex items-center gap-1.5 mb-1 text-indigo-300">
                     <KeyRound className="w-4 h-4 text-amber-400" />
-                    Redefinir Senha de Acesso
+                    Redefinir ou Definir Senha de Acesso
                   </p>
                   <p className="text-[11px] text-slate-300 leading-relaxed">
-                    Informe o e-mail cadastrado na sua conta. Você receberá um link seguro do Firebase para criar uma nova senha imediatamente.
+                    Informe o e-mail da sua conta. Você receberá um link seguro para definir ou redefinir sua senha imediatamente.
                   </p>
                 </div>
 
@@ -334,37 +363,85 @@ export const AuthView: React.FC = () => {
                 <div className="p-3.5 bg-emerald-950/40 border border-emerald-600/30 rounded-2xl text-xs text-emerald-300 mb-2">
                   <p className="font-semibold flex items-center gap-1.5 mb-1">
                     <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                    Modo Administrador do Sistema
+                    Acesso Administrativo Autenticado
                   </p>
                   <p className="text-[11px] text-emerald-200/80 leading-relaxed">
-                    Você pode acessar com o usuário <strong>admin</strong> e senha <strong>admin</strong> para gerenciar a base de dados central com permissões master.
+                    Para sua segurança, o acesso de <strong>Administrador</strong> e <strong>Super Administrador</strong> exige autenticação com sua conta Google autorizada ou e-mail e senha cadastrados.
                   </p>
+                </div>
+
+                {/* Primary Recommended Super Admin / Admin Google Sign-In */}
+                <button
+                  id="btn-submit-superadmin"
+                  type="button"
+                  onClick={async () => {
+                    setErrorMessage(null);
+                    setSuccessMessage(null);
+                    setIsSubmitting(true);
+                    try {
+                      await loginAsSuperAdmin();
+                    } catch (e: any) {
+                      setErrorMessage(formatAuthError(e));
+                    } finally {
+                      setIsSubmitting(false);
+                    }
+                  }}
+                  disabled={isSubmitting || loading}
+                  className="w-full py-3 px-4 bg-gradient-to-r from-amber-500 to-purple-600 hover:from-amber-400 hover:to-purple-500 active:from-amber-600 active:to-purple-700 text-white rounded-xl font-black text-sm transition-all shadow-lg shadow-purple-900/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                >
+                  <Crown className="w-4 h-4 text-amber-200" />
+                  <span>Entrar com Google (Super Admin / Master)</span>
+                </button>
+
+                <div className="relative my-3">
+                  <div className="absolute inset-0 flex items-center">
+                    <div className="w-full border-t border-slate-800" />
+                  </div>
+                  <div className="relative flex justify-center text-xs">
+                    <span className="bg-slate-900 px-3 text-slate-500 font-medium">
+                      ou entre com e-mail e senha de administrador
+                    </span>
+                  </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Usuário Admin
+                    E-mail do Administrador
                   </label>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-                      <UserCheck className="w-4 h-4" />
+                      <Mail className="w-4 h-4" />
                     </div>
                     <input
                       id="input-admin-user"
-                      type="text"
+                      type="email"
                       value={adminUser}
                       onChange={(e) => setAdminUser(e.target.value)}
                       className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-                      placeholder="admin"
+                      placeholder="seu.email.admin@gmail.com"
                       required
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Senha Admin
-                  </label>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="block text-xs font-semibold text-slate-300">
+                      Senha do Administrador
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmail(adminUser);
+                        setAuthMode('forgot-password');
+                        setErrorMessage(null);
+                        setSuccessMessage(null);
+                      }}
+                      className="text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold transition-colors cursor-pointer hover:underline"
+                    >
+                      Definir / Esqueci a senha
+                    </button>
+                  </div>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
                       <KeyRound className="w-4 h-4" />
@@ -375,7 +452,7 @@ export const AuthView: React.FC = () => {
                       value={adminPassword}
                       onChange={(e) => setAdminPassword(e.target.value)}
                       className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-                      placeholder="admin"
+                      placeholder="••••••••"
                       required
                     />
                   </div>
@@ -388,42 +465,9 @@ export const AuthView: React.FC = () => {
                   className="w-full mt-2 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white rounded-xl font-bold text-sm transition-all shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>{isSubmitting ? 'Autenticando...' : 'Entrar como Administrador'}</span>
-                </button>
-
-                <div className="relative my-3">
-                  <div className="absolute inset-0 flex items-center">
-                    <div className="w-full border-t border-slate-800" />
-                  </div>
-                  <div className="relative flex justify-center text-xs">
-                    <span className="bg-slate-900 px-3 text-slate-500 font-medium">
-                      ou credenciais master
-                    </span>
-                  </div>
-                </div>
-
-                <button
-                  id="btn-submit-superadmin"
-                  type="button"
-                  onClick={async () => {
-                    setErrorMessage(null);
-                    setIsSubmitting(true);
-                    try {
-                      await loginAsSuperAdmin();
-                    } catch (e: any) {
-                      setErrorMessage(e.message || 'Falha no login Super Admin.');
-                    } finally {
-                      setIsSubmitting(false);
-                    }
-                  }}
-                  disabled={isSubmitting || loading}
-                  className="w-full py-3 px-4 bg-gradient-to-r from-amber-500 to-purple-600 hover:from-amber-400 hover:to-purple-500 active:from-amber-600 active:to-purple-700 text-white rounded-xl font-black text-sm transition-all shadow-lg shadow-purple-900/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  <Crown className="w-4 h-4 text-amber-200" />
-                  <span>Entrar como Super Administrador (Master)</span>
+                  <span>{isSubmitting ? 'Autenticando...' : 'Entrar com E-mail e Senha'}</span>
                 </button>
               </>
-
             ) : (
               <>
                 {authMode === 'register' && (
@@ -467,7 +511,6 @@ export const AuthView: React.FC = () => {
                     </div>
                   </>
                 )}
-
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
@@ -540,42 +583,9 @@ export const AuthView: React.FC = () => {
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
-
-                <div className="relative my-4">
-                  <div className="absolute inset-0 flex items-center">
-                    <div className="w-full border-t border-slate-800" />
-                  </div>
-                  <div className="relative flex justify-center text-xs">
-                    <span className="bg-slate-900 px-3 text-slate-500 font-medium">
-                      ou acesse para experimentar
-                    </span>
-                  </div>
-                </div>
-
-                <button
-                  id="btn-guest-login"
-                  type="button"
-                  onClick={async () => {
-                    setErrorMessage(null);
-                    setIsSubmitting(true);
-                    try {
-                      await loginWithEmail('visitante@finflow.app', 'finflow2026');
-                    } catch (e: any) {
-                      setErrorMessage(e.message || 'Falha no acesso.');
-                    } finally {
-                      setIsSubmitting(false);
-                    }
-                  }}
-                  disabled={isSubmitting || loading}
-                  className="w-full py-2.5 px-4 bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white rounded-xl font-semibold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Entrar como Visitante (Teste Rápido)</span>
-                </button>
               </>
             )}
           </form>
-
 
           {/* Botão de Suporte WhatsApp no Login */}
           <div className="pt-4 border-t border-slate-800/80 mt-4">
@@ -588,19 +598,19 @@ export const AuthView: React.FC = () => {
           <div className="p-3 bg-slate-900/50 border border-slate-800/80 rounded-2xl">
             <CloudCheck className="w-5 h-5 text-emerald-400 mx-auto mb-1" />
             <p className="text-[11px] font-bold text-slate-200">100% na Nuvem</p>
-            <p className="text-[10px] text-slate-500">Firebase Firestore</p>
+            <p className="text-[10px] text-slate-500">Dados persistentes</p>
           </div>
 
           <div className="p-3 bg-slate-900/50 border border-slate-800/80 rounded-2xl">
             <Smartphone className="w-5 h-5 text-indigo-400 mx-auto mb-1" />
             <p className="text-[11px] font-bold text-slate-200">Multi-Aparelhos</p>
-            <p className="text-[10px] text-slate-500">Sincronia instantânea</p>
+            <p className="text-[10px] text-slate-500">Sincronia segura</p>
           </div>
 
           <div className="p-3 bg-slate-900/50 border border-slate-800/80 rounded-2xl">
             <ShieldCheck className="w-5 h-5 text-amber-400 mx-auto mb-1" />
             <p className="text-[11px] font-bold text-slate-200">Segurança Total</p>
-            <p className="text-[10px] text-slate-500">Criptografia de ponta</p>
+            <p className="text-[10px] text-slate-500">Acesso verificado</p>
           </div>
         </div>
       </div>
@@ -610,4 +620,3 @@ export const AuthView: React.FC = () => {
     </div>
   );
 };
-
