@@ -16,42 +16,53 @@ import {
   Crown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import { LanguageSelector } from './LanguageSelector';
 import { WhatsAppSupportButton, FloatingWhatsAppSupport } from './WhatsAppSupport';
 
-function formatAuthError(err: any): string {
+function formatAuthError(err: any, t: (key: string) => string): string {
   const code = err?.code || '';
+  if (err?.message) {
+    const translatedDirect = t(err.message);
+    if (translatedDirect !== err.message) {
+      return translatedDirect;
+    }
+  }
   if (
     code === 'auth/user-not-found' ||
     code === 'auth/wrong-password' ||
     code === 'auth/invalid-credential'
   ) {
-    return 'E-mail ou senha incorretos. Se sua conta usa login Google, clique em "Continuar com Google" ou use "Esqueci a senha" para criar uma senha.';
+    return t(
+      'E-mail ou senha incorretos. Se sua conta usa login Google, clique em "Continuar com Google" ou use "Esqueci a senha" para criar uma senha.'
+    );
   }
   if (code === 'auth/email-already-in-use') {
-    return 'Este e-mail já está cadastrado. Vá na aba "Entrar" para fazer login, use "Continuar com Google" ou clique em "Esqueci a senha".';
+    return t(
+      'Este e-mail já está cadastrado. Vá na aba "Entrar" para fazer login, use "Continuar com Google" ou clique em "Esqueci a senha".'
+    );
   }
   if (code === 'auth/invalid-email') {
-    return 'O e-mail informado é inválido. Verifique se digitou corretamente.';
+    return t('O e-mail informado é inválido. Verifique se digitou corretamente.');
   }
   if (code === 'auth/weak-password') {
-    return 'A senha é muito fraca. Crie uma senha com pelo menos 6 caracteres.';
+    return t('A senha é muito fraca. Crie uma senha com pelo menos 6 caracteres.');
   }
   if (code === 'auth/too-many-requests') {
-    return 'Muitas tentativas em sequência. Aguarde alguns instantes e tente novamente.';
-  }
-  if (code === 'auth/operation-not-allowed') {
-    return 'O login por e-mail/senha ainda não está ativado no Firebase Authentication. Use o botão "Continuar com Google" para entrar agora.';
+    return t('Muitas tentativas em sequência. Aguarde alguns instantes e tente novamente.');
   }
   if (code === 'auth/popup-blocked') {
-    return 'O navegador bloqueou a janela de login do Google. Permita pop-ups para este site e tente novamente.';
+    return t(
+      'O navegador bloqueou a janela de login do Google. Permita pop-ups para este site e tente novamente.'
+    );
   }
   if (code === 'auth/popup-closed-by-user') {
-    return 'A janela de login com o Google foi fechada antes da conclusão. Tente novamente.';
+    return t('A janela de login com o Google foi fechada antes da conclusão. Tente novamente.');
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'Este domínio ainda precisa ser autorizado no Firebase Authentication (Domínios autorizados).';
+    return t('Este domínio ainda precisa ser autorizado no Firebase Authentication (Domínios autorizados).');
   }
-  return err?.message || 'Falha na autenticação. Tente novamente.';
+  return err?.message ? t(err.message) : t('Falha na autenticação. Tente novamente.');
 }
 
 export const AuthView: React.FC = () => {
@@ -64,6 +75,7 @@ export const AuthView: React.FC = () => {
     sendPasswordReset,
     loading,
   } = useAuth();
+  const { t, language } = useLanguage();
 
   const [authMode, setAuthMode] = useState<'login' | 'register' | 'admin' | 'forgot-password'>('login');
   const [email, setEmail] = useState('');
@@ -84,7 +96,7 @@ export const AuthView: React.FC = () => {
       await loginWithGoogle();
     } catch (err: any) {
       console.error('Erro no login Google:', err);
-      setErrorMessage(formatAuthError(err));
+      setErrorMessage(formatAuthError(err, t));
     } finally {
       setIsSubmitting(false);
     }
@@ -99,54 +111,70 @@ export const AuthView: React.FC = () => {
     try {
       if (authMode === 'login') {
         if (!email || !password) {
-          setErrorMessage('Por favor, informe seu e-mail e senha.');
+          setErrorMessage(t('Por favor, informe seu e-mail e senha.'));
           setIsSubmitting(false);
           return;
         }
         await loginWithEmail(email, password);
       } else if (authMode === 'register') {
         if (!email.trim() || !password) {
-          setErrorMessage('Por favor, informe seu e-mail e crie uma senha (mínimo 6 caracteres).');
+          setErrorMessage(t('Por favor, informe seu e-mail e crie uma senha (mínimo 6 caracteres).'));
           setIsSubmitting(false);
           return;
         }
         if (password.length < 6) {
-          setErrorMessage('A senha deve ter pelo menos 6 caracteres.');
+          setErrorMessage(t('A senha deve ter pelo menos 6 caracteres.'));
           setIsSubmitting(false);
           return;
         }
-        await registerWithEmail(email.trim(), password, displayName.trim() || 'Usuário FinFlow', phone.trim());
+        await registerWithEmail(
+          email.trim(),
+          password,
+          displayName.trim() || t('Usuário FinFlow'),
+          phone.trim()
+        );
       } else if (authMode === 'admin') {
         if (!adminUser.trim() || !adminPassword.trim()) {
-          setErrorMessage('Informe o e-mail e a senha do administrador ou clique no botão Google abaixo.');
+          setErrorMessage(
+            t('Informe o e-mail e a senha do administrador ou clique no botão Google abaixo.')
+          );
           setIsSubmitting(false);
           return;
         }
         await loginAsAdmin(adminUser.trim(), adminPassword);
       } else if (authMode === 'forgot-password') {
         if (!email || !email.trim()) {
-          setErrorMessage('Por favor, informe seu e-mail para enviarmos o link de recuperação.');
+          setErrorMessage(t('Por favor, informe seu e-mail para enviarmos o link de recuperação.'));
           setIsSubmitting(false);
           return;
         }
         await sendPasswordReset(email.trim());
-        setSuccessMessage(
-          `Link de redefinição enviado para ${email.trim()}! Verifique sua caixa de entrada e spam.`
-        );
+        const resetSuccess =
+          language === 'en'
+            ? `Password reset link sent to ${email.trim()}! Check your inbox and spam folder.`
+            : language === 'es'
+            ? `¡Enlace de restablecimiento enviado a ${email.trim()}! Revisa tu bandeja de entrada y spam.`
+            : `Link de redefinição enviado para ${email.trim()}! Verifique sua caixa de entrada e spam.`;
+        setSuccessMessage(resetSuccess);
       }
     } catch (err: any) {
       console.error('Erro na autenticação:', err);
-      setErrorMessage(formatAuthError(err));
+      setErrorMessage(formatAuthError(err, t));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col justify-center py-12 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="min-h-screen bg-slate-950 flex flex-col justify-center py-10 sm:py-12 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* Background Decorative Gradient Blobs */}
       <div className="absolute top-0 -left-4 w-72 sm:w-96 h-72 sm:h-96 bg-indigo-600/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute bottom-0 -right-4 w-72 sm:w-96 h-72 sm:h-96 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none" />
+
+      {/* Top-Right Language Switcher */}
+      <div className="w-full flex justify-center sm:justify-end px-4 sm:px-8 mb-4 sm:mb-0 sm:absolute sm:top-6 sm:right-6 z-20">
+        <LanguageSelector variant="compact" />
+      </div>
 
       <div className="sm:mx-auto sm:w-full sm:max-w-md px-4 relative z-10">
         {/* Brand Header */}
@@ -158,23 +186,25 @@ export const AuthView: React.FC = () => {
             <h1 className="text-2xl font-black tracking-tight text-white flex items-center gap-1.5">
               FinFlow{' '}
               <span className="text-emerald-400 text-xs px-2 py-0.5 bg-emerald-950/80 rounded-md border border-emerald-500/30">
-                Nuvem
+                {t('Nuvem')}
               </span>
             </h1>
-            <p className="text-xs text-slate-400 font-medium">Gestão Financeira & Multi-Dispositivos</p>
+            <p className="text-xs text-slate-400 font-medium">
+              {t('Gestão Financeira & Multi-Dispositivos')}
+            </p>
           </div>
         </div>
 
         <h2 className="text-center text-xl font-bold text-slate-200 mt-2">
-          {authMode === 'login' && 'Acesse sua conta na Nuvem'}
-          {authMode === 'register' && 'Crie sua conta na Nuvem'}
-          {authMode === 'admin' && 'Acesso Administrador & Super Admin'}
-          {authMode === 'forgot-password' && 'Recuperação de Senha'}
+          {authMode === 'login' && t('Acesse sua conta na Nuvem')}
+          {authMode === 'register' && t('Crie sua conta na Nuvem')}
+          {authMode === 'admin' && t('Acesso Administrador & Super Admin')}
+          {authMode === 'forgot-password' && t('Recuperação de Senha')}
         </h2>
         <p className="text-center text-xs text-slate-400 mt-1">
           {authMode === 'forgot-password'
-            ? 'Enviaremos o link seguro de redefinição de senha para o seu e-mail'
-            : 'Seus dados e lançamentos sincronizados com segurança na nuvem'}
+            ? t('Enviaremos o link seguro de redefinição de senha para o seu e-mail')
+            : t('Seus dados e lançamentos sincronizados com segurança na nuvem')}
         </p>
       </div>
 
@@ -185,7 +215,7 @@ export const AuthView: React.FC = () => {
             <div className="flex items-center justify-between bg-slate-950/80 p-2.5 rounded-2xl mb-6 border border-slate-800">
               <div className="flex items-center gap-2 text-indigo-400 text-xs font-bold pl-1">
                 <KeyRound className="w-4 h-4 text-amber-400" />
-                <span>Recuperação de Senha</span>
+                <span>{t('Recuperação de Senha')}</span>
               </div>
               <button
                 type="button"
@@ -196,7 +226,7 @@ export const AuthView: React.FC = () => {
                 }}
                 className="text-xs text-slate-300 hover:text-white px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 font-semibold transition-colors cursor-pointer"
               >
-                Voltar ao Login
+                {t('Voltar ao Login')}
               </button>
             </div>
           ) : (
@@ -215,7 +245,7 @@ export const AuthView: React.FC = () => {
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Entrar
+                {t('Entrar')}
               </button>
               <button
                 id="tab-auth-register"
@@ -231,7 +261,7 @@ export const AuthView: React.FC = () => {
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Criar Conta
+                {t('Criar Conta')}
               </button>
               <button
                 id="tab-auth-admin"
@@ -248,7 +278,7 @@ export const AuthView: React.FC = () => {
                 }`}
               >
                 <Shield className="w-3 h-3" />
-                <span>Admin</span>
+                <span>{t('Admin')}</span>
               </button>
             </div>
           )}
@@ -281,7 +311,7 @@ export const AuthView: React.FC = () => {
                     d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.35 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
                   />
                 </svg>
-                <span>Continuar com Google</span>
+                <span>{t('Continuar com Google')}</span>
               </button>
 
               <div className="relative my-6">
@@ -290,7 +320,7 @@ export const AuthView: React.FC = () => {
                 </div>
                 <div className="relative flex justify-center text-xs">
                   <span className="bg-slate-900 px-3 text-slate-500 font-medium">
-                    ou use com e-mail e senha
+                    {t('ou use com e-mail e senha')}
                   </span>
                 </div>
               </div>
@@ -320,16 +350,16 @@ export const AuthView: React.FC = () => {
                 <div className="p-3.5 bg-indigo-950/40 border border-indigo-600/30 rounded-2xl text-xs text-indigo-200 mb-2">
                   <p className="font-semibold flex items-center gap-1.5 mb-1 text-indigo-300">
                     <KeyRound className="w-4 h-4 text-amber-400" />
-                    Redefinir ou Definir Senha de Acesso
+                    {t('Redefinir ou Definir Senha de Acesso')}
                   </p>
                   <p className="text-[11px] text-slate-300 leading-relaxed">
-                    Informe o e-mail da sua conta. Você receberá um link seguro para definir ou redefinir sua senha imediatamente.
+                    {t('Informe o e-mail da sua conta. Você receberá um link seguro para definir ou redefinir sua senha imediatamente.')}
                   </p>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    Seu E-mail Cadastrado
+                    {t('Seu E-mail Cadastrado')}
                   </label>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
@@ -341,7 +371,7 @@ export const AuthView: React.FC = () => {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                      placeholder="seu.email@exemplo.com"
+                      placeholder={t('seu.email@exemplo.com')}
                       required
                     />
                   </div>
@@ -354,7 +384,7 @@ export const AuthView: React.FC = () => {
                   className="w-full mt-2 py-3 px-4 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white rounded-xl font-bold text-sm transition-all shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <KeyRound className="w-4 h-4" />
-                  <span>{isSubmitting ? 'Enviando...' : 'Enviar Link de Recuperação'}</span>
+                  <span>{isSubmitting ? t('Enviando...') : t('Enviar Link de Recuperação')}</span>
                 </button>
 
                 <button
@@ -366,7 +396,7 @@ export const AuthView: React.FC = () => {
                   }}
                   className="w-full py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl font-semibold text-xs transition-colors text-center cursor-pointer mt-1"
                 >
-                  Voltar para o Login
+                  {t('Voltar para o Login')}
                 </button>
               </>
             ) : authMode === 'admin' ? (
@@ -374,10 +404,12 @@ export const AuthView: React.FC = () => {
                 <div className="p-3.5 bg-emerald-950/40 border border-emerald-600/30 rounded-2xl text-xs text-emerald-300 mb-2">
                   <p className="font-semibold flex items-center gap-1.5 mb-1">
                     <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                    Acesso Administrativo Autenticado
+                    {t('Acesso Administrativo Autenticado')}
                   </p>
                   <p className="text-[11px] text-emerald-200/80 leading-relaxed">
-                    Para sua segurança, o acesso de <strong>Administrador</strong> e <strong>Super Administrador</strong> exige autenticação com sua conta Google autorizada ou e-mail e senha cadastrados.
+                    {t(
+                      'Para sua segurança, o acesso de Administrador e Super Administrador exige autenticação com sua conta Google autorizada ou e-mail e senha cadastrados.'
+                    )}
                   </p>
                 </div>
 
@@ -392,7 +424,7 @@ export const AuthView: React.FC = () => {
                     try {
                       await loginAsSuperAdmin();
                     } catch (e: any) {
-                      setErrorMessage(formatAuthError(e));
+                      setErrorMessage(formatAuthError(e, t));
                     } finally {
                       setIsSubmitting(false);
                     }
@@ -401,7 +433,7 @@ export const AuthView: React.FC = () => {
                   className="w-full py-3 px-4 bg-gradient-to-r from-amber-500 to-purple-600 hover:from-amber-400 hover:to-purple-500 active:from-amber-600 active:to-purple-700 text-white rounded-xl font-black text-sm transition-all shadow-lg shadow-purple-900/30 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <Crown className="w-4 h-4 text-amber-200" />
-                  <span>Entrar com Google (Super Admin / Master)</span>
+                  <span>{t('Entrar com Google (Super Admin / Master)')}</span>
                 </button>
 
                 <div className="relative my-3">
@@ -410,14 +442,14 @@ export const AuthView: React.FC = () => {
                   </div>
                   <div className="relative flex justify-center text-xs">
                     <span className="bg-slate-900 px-3 text-slate-500 font-medium">
-                      ou entre com e-mail e senha de administrador
+                      {t('ou entre com e-mail e senha de administrador')}
                     </span>
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    E-mail do Administrador
+                    {t('E-mail do Administrador')}
                   </label>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
@@ -429,7 +461,7 @@ export const AuthView: React.FC = () => {
                       value={adminUser}
                       onChange={(e) => setAdminUser(e.target.value)}
                       className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
-                      placeholder="seu.email.admin@gmail.com"
+                      placeholder={t('seu.email.admin@gmail.com')}
                       required
                     />
                   </div>
@@ -438,7 +470,7 @@ export const AuthView: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="block text-xs font-semibold text-slate-300">
-                      Senha do Administrador
+                      {t('Senha do Administrador')}
                     </label>
                     <button
                       type="button"
@@ -450,7 +482,7 @@ export const AuthView: React.FC = () => {
                       }}
                       className="text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold transition-colors cursor-pointer hover:underline"
                     >
-                      Definir / Esqueci a senha
+                      {t('Definir / Esqueci a senha')}
                     </button>
                   </div>
                   <div className="relative">
@@ -476,7 +508,7 @@ export const AuthView: React.FC = () => {
                   className="w-full mt-2 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white rounded-xl font-bold text-sm transition-all shadow-lg shadow-emerald-600/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>{isSubmitting ? 'Autenticando...' : 'Entrar com E-mail e Senha'}</span>
+                  <span>{isSubmitting ? t('Autenticando...') : t('Entrar com E-mail e Senha')}</span>
                 </button>
               </>
             ) : (
@@ -485,7 +517,7 @@ export const AuthView: React.FC = () => {
                   <>
                     <div>
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                        Seu Nome Completo
+                        {t('Seu Nome Completo')}
                       </label>
                       <div className="relative">
                         <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
@@ -497,14 +529,14 @@ export const AuthView: React.FC = () => {
                           value={displayName}
                           onChange={(e) => setDisplayName(e.target.value)}
                           className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                          placeholder="Ex: Norberto Bertelli"
+                          placeholder={t('Ex: Norberto Bertelli')}
                         />
                       </div>
                     </div>
 
                     <div>
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                        Telefone / WhatsApp
+                        {t('Telefone / WhatsApp')}
                       </label>
                       <div className="relative">
                         <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
@@ -525,7 +557,7 @@ export const AuthView: React.FC = () => {
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-300 mb-1.5">
-                    E-mail
+                    {t('E-mail')}
                   </label>
                   <div className="relative">
                     <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
@@ -537,7 +569,7 @@ export const AuthView: React.FC = () => {
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                      placeholder="seu.email@exemplo.com"
+                      placeholder={t('seu.email@exemplo.com')}
                       required
                     />
                   </div>
@@ -546,7 +578,7 @@ export const AuthView: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="block text-xs font-semibold text-slate-300">
-                      Senha
+                      {t('Senha')}
                     </label>
                     {authMode === 'login' && (
                       <button
@@ -559,7 +591,7 @@ export const AuthView: React.FC = () => {
                         }}
                         className="text-[11px] text-indigo-400 hover:text-indigo-300 font-semibold transition-colors cursor-pointer hover:underline"
                       >
-                        Esqueci a senha
+                        {t('Esqueci a senha')}
                       </button>
                     )}
                   </div>
@@ -574,7 +606,7 @@ export const AuthView: React.FC = () => {
                       onChange={(e) => setPassword(e.target.value)}
                       minLength={authMode === 'register' ? 6 : undefined}
                       className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                      placeholder={authMode === 'register' ? 'Mínimo 6 caracteres' : '••••••••'}
+                      placeholder={authMode === 'register' ? t('Mínimo 6 caracteres') : '••••••••'}
                       required
                     />
                   </div>
@@ -588,10 +620,10 @@ export const AuthView: React.FC = () => {
                 >
                   <span>
                     {isSubmitting
-                      ? 'Processando...'
+                      ? t('Processando...')
                       : authMode === 'login'
-                      ? 'Entrar na Conta'
-                      : 'Criar Minha Conta'}
+                      ? t('Entrar na Conta')
+                      : t('Criar Minha Conta')}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
@@ -609,20 +641,20 @@ export const AuthView: React.FC = () => {
         <div className="mt-8 grid grid-cols-3 gap-3 text-center">
           <div className="p-3 bg-slate-900/50 border border-slate-800/80 rounded-2xl">
             <CloudCheck className="w-5 h-5 text-emerald-400 mx-auto mb-1" />
-            <p className="text-[11px] font-bold text-slate-200">100% na Nuvem</p>
-            <p className="text-[10px] text-slate-500">Dados persistentes</p>
+            <p className="text-[11px] font-bold text-slate-200">{t('100% na Nuvem')}</p>
+            <p className="text-[10px] text-slate-500">{t('Dados persistentes')}</p>
           </div>
 
           <div className="p-3 bg-slate-900/50 border border-slate-800/80 rounded-2xl">
             <Smartphone className="w-5 h-5 text-indigo-400 mx-auto mb-1" />
-            <p className="text-[11px] font-bold text-slate-200">Multi-Aparelhos</p>
-            <p className="text-[10px] text-slate-500">Sincronia segura</p>
+            <p className="text-[11px] font-bold text-slate-200">{t('Multi-Aparelhos')}</p>
+            <p className="text-[10px] text-slate-500">{t('Sincronia segura')}</p>
           </div>
 
           <div className="p-3 bg-slate-900/50 border border-slate-800/80 rounded-2xl">
             <ShieldCheck className="w-5 h-5 text-amber-400 mx-auto mb-1" />
-            <p className="text-[11px] font-bold text-slate-200">Segurança Total</p>
-            <p className="text-[10px] text-slate-500">Acesso verificado</p>
+            <p className="text-[11px] font-bold text-slate-200">{t('Segurança Total')}</p>
+            <p className="text-[10px] text-slate-500">{t('Acesso verificado')}</p>
           </div>
         </div>
       </div>

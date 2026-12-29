@@ -65,6 +65,7 @@ import { SubscriptionView } from './components/SubscriptionView';
 import { AdminSubscribersView } from './components/AdminSubscribersView';
 import { UpgradePromptModal } from './components/UpgradePromptModal';
 import { useAuth } from './context/AuthContext';
+import { useLanguage } from './context/LanguageContext';
 
 import {
   subscribeBankAccounts,
@@ -157,6 +158,7 @@ function upsertManyById<T extends { id: string }>(
 
 export default function App() {
   const { user, loading, isAdmin, triggerSyncNotification } = useAuth();
+  const { t } = useLanguage();
 
   // State initialized from local storage cache or defaults
   const [accounts, setAccounts] = useState<BankAccount[]>(() => {
@@ -1513,7 +1515,7 @@ export default function App() {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-white">
         <div className="w-12 h-12 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mb-4" />
-        <p className="text-slate-400 font-semibold text-sm">Carregando FinFlow Nuvem...</p>
+        <p className="text-slate-400 font-semibold text-sm">{t('common.loading')}</p>
       </div>
     );
   }
@@ -1756,9 +1758,9 @@ export default function App() {
               <RotateCcw className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-white">Restaurar Dados Iniciais?</h3>
+              <h3 className="text-base font-bold text-white">{t('Restaurar Dados Iniciais?')}</h3>
               <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                Isso restaurará todas as contas, cartões e transações para os exemplos de fábrica.
+                {t('Isso restaurará todas as contas, cartões e transações para os exemplos de fábrica.')}
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2 pt-2">
@@ -1767,14 +1769,14 @@ export default function App() {
                 onClick={handleConfirmReset}
                 className="py-2.5 px-4 bg-amber-600 hover:bg-amber-500 active:bg-amber-700 text-white rounded-xl text-xs font-bold transition-all shadow-md cursor-pointer"
               >
-                Sim, Restaurar
+                {t('Sim, Restaurar')}
               </button>
               <button
                 type="button"
                 onClick={() => setIsResetConfirmOpen(false)}
                 className="py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl text-xs font-semibold transition-all cursor-pointer"
               >
-                Cancelar
+                {t('common.cancel')}
               </button>
             </div>
           </div>

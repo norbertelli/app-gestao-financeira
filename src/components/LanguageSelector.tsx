@@ -40,15 +40,16 @@ export const LanguageSelector: React.FC<LanguageSelectorProps> = ({
 
   if (variant === 'compact') {
     return (
-      <div className={`flex items-center gap-1 bg-slate-800/80 p-1 rounded-xl border border-slate-700 ${className}`}>
+      <div className={`flex items-center gap-1 bg-slate-900/90 p-1 rounded-xl border border-slate-800 shadow-lg ${className}`}>
         {languagesList.map((item) => (
           <button
             key={item.code}
+            type="button"
             onClick={() => setLanguage(item.code)}
-            className={`px-2 py-1 rounded-lg text-xs font-bold transition-all flex items-center gap-1 ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
               language === item.code
                 ? 'bg-indigo-600 text-white shadow-xs'
-                : 'text-slate-400 hover:text-white hover:bg-slate-700/60'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800'
             }`}
             title={item.nativeLabel}
           >
