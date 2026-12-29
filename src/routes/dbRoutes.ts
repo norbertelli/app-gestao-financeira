@@ -107,7 +107,21 @@ router.put('/profile', requireAuth, async (req, res) => {
       photoURL: typeof photoURL === 'string' ? photoURL.slice(0, 500) : undefined,
       phone: typeof phone === 'string' ? phone.trim().slice(0, 30) : undefined,
     });
-    return res.json({ profile: updated });
+    return res.json({
+      profile: updated
+        ? {
+            uid: updated.uid,
+            email: updated.email,
+            displayName: updated.displayName,
+            photoURL: updated.photoURL,
+            phone: updated.phone,
+            role: updated.role,
+            hasInitializedData: updated.hasInitializedData,
+            lastSeededAt: updated.lastSeededAt,
+            lastZeroedAt: updated.lastZeroedAt,
+          }
+        : null,
+    });
   } catch (err) {
     console.error('PUT /api/db/profile error:', err);
     return res.status(500).json({ error: 'Erro ao atualizar o perfil.' });

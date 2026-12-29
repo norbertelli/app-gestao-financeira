@@ -1,5 +1,9 @@
 import type { Request, Response, NextFunction } from 'express';
+import { eq } from 'drizzle-orm';
 import { adminAuth } from '../lib/firebase-admin.ts';
+import { verifySessionToken } from '../lib/localAuth.ts';
+import { db } from '../db/index.ts';
+import { users } from '../db/schema.ts';
 import { getOrCreateUser, SUPER_ADMIN_EMAIL } from '../db/users.ts';
 
 export interface AuthenticatedUser {
@@ -29,6 +33,41 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return res.status(401).json({ error: 'Token de autenticação inválido.' });
   }
 
+  // 1. Check PostgreSQL-backed local session token first
+  const localClaims = verifySessionToken(token);
+  if (localClaims) {
+    try {
+      const [dbUser] = await db
+        .select({
+          uid: users.uid,
+          email: users.email,
+          displayName: users.displayName,
+          photoURL: users.photoURL,
+          role: users.role,
+        })
+        .from(users)
+        .where(eq(users.uid, localClaims.uid))
+        .limit(1);
+
+      if (!dbUser) {
+        return res.status(401).json({ error: 'Sessão inválida ou usuário removido.' });
+      }
+
+      req.user = {
+        uid: dbUser.uid,
+        email: dbUser.email,
+        displayName: dbUser.displayName,
+        photoURL: dbUser.photoURL,
+        role: dbUser.role,
+      };
+      return next();
+    } catch (err) {
+      console.error('Local auth user lookup failed:', err);
+      return res.status(500).json({ error: 'Erro ao validar a sessão.' });
+    }
+  }
+
+  // 2. Fallback to Firebase ID Token (Google Sign-In)
   try {
     const decoded = await adminAuth.verifyIdToken(token);
     const dbUser = await getOrCreateUser({

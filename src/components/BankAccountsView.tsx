@@ -93,6 +93,19 @@ const AddAccountModal: React.FC<AddAccountModalProps> = ({ isOpen, onClose, onAd
   const [overdraftLimit, setOverdraftLimit] = useState('0');
   const [color, setColor] = useState('#3B82F6');
 
+  React.useEffect(() => {
+    if (isOpen) {
+      setBankCode('');
+      setBankName('');
+      setAgency('');
+      setAccountNumber('');
+      setAccType('Corrente');
+      setInitialBal('0');
+      setOverdraftLimit('0');
+      setColor('#3B82F6');
+    }
+  }, [isOpen]);
+
   if (!isOpen) return null;
 
   const handleSelectPreset = (code: string) => {
@@ -106,6 +119,12 @@ const AddAccountModal: React.FC<AddAccountModalProps> = ({ isOpen, onClose, onAd
     }
   };
 
+  const parseNumericInput = (val: string) => {
+    const cleaned = String(val || '0').replace(',', '.');
+    const n = parseFloat(cleaned);
+    return Number.isFinite(n) ? n : 0;
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!bankName.trim()) return;
@@ -115,8 +134,8 @@ const AddAccountModal: React.FC<AddAccountModalProps> = ({ isOpen, onClose, onAd
       agency: agency.trim() || '0001',
       accountNumber: accountNumber.trim() || '00000-0',
       type: accType || 'Corrente',
-      initialBalance: parseFloat(initialBal) || 0,
-      overdraftLimit: parseFloat(overdraftLimit) || 0,
+      initialBalance: parseNumericInput(initialBal),
+      overdraftLimit: parseNumericInput(overdraftLimit),
       color: color || '#3B82F6',
       openFinanceConnected: true,
       lastSyncAt: new Date().toISOString(),
@@ -132,11 +151,11 @@ const AddAccountModal: React.FC<AddAccountModalProps> = ({ isOpen, onClose, onAd
           <div>
             <label className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t('Selecione o Banco ou Preencha')}</label>
             <select
-              value={BANK_PRESETS.some((b) => b.code === bankCode) ? bankCode : '000'}
+              value={bankCode ? (BANK_PRESETS.some((b) => b.code === bankCode) ? bankCode : '000') : ''}
               onChange={(e) => handleSelectPreset(e.target.value)}
               className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-800 dark:text-slate-200"
             >
-              <option value="" disabled>{t('-- Selecione uma instituição (opcional) --')}</option>
+              <option value="">{t('-- Selecione uma instituição (opcional) --')}</option>
               {BANK_PRESETS.map((b) => (
                 <option key={b.code} value={b.code}>
                   {b.code !== '000' ? `${b.code} - ${b.name}` : t('Outro Banco (Personalizado)')}
@@ -154,7 +173,6 @@ const AddAccountModal: React.FC<AddAccountModalProps> = ({ isOpen, onClose, onAd
                 value={bankCode}
                 onChange={(e) => setBankCode(e.target.value)}
                 className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm"
-                required
               />
             </div>
             <div className="col-span-2">
@@ -179,7 +197,6 @@ const AddAccountModal: React.FC<AddAccountModalProps> = ({ isOpen, onClose, onAd
                 value={agency}
                 onChange={(e) => setAgency(e.target.value)}
                 className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm"
-                required
               />
             </div>
             <div>
@@ -190,7 +207,6 @@ const AddAccountModal: React.FC<AddAccountModalProps> = ({ isOpen, onClose, onAd
                 value={accountNumber}
                 onChange={(e) => setAccountNumber(e.target.value)}
                 className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm"
-                required
               />
             </div>
           </div>
@@ -219,7 +235,6 @@ const AddAccountModal: React.FC<AddAccountModalProps> = ({ isOpen, onClose, onAd
                 value={initialBal}
                 onChange={(e) => setInitialBal(e.target.value)}
                 className="w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl mt-1 bg-slate-50 dark:bg-slate-800 text-sm"
-                required
               />
             </div>
             <div>

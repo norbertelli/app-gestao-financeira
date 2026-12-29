@@ -1,5 +1,5 @@
 import {
-  auth,
+  getActiveAuthUser,
   pgApiFetch,
   saveBankAccountDoc,
   deleteBankAccountDoc,
@@ -80,7 +80,7 @@ export const runFullRoleCrudTestSuite = async (
     }
   };
 
-  const activeUid = auth.currentUser?.uid || `test_usr_${Date.now()}`;
+  const activeUid = getActiveAuthUser()?.uid || `test_usr_${Date.now()}`;
   const testAccId = `acc_test_${Date.now()}`;
   const testTxId = `tx_test_${Date.now()}`;
   const testCardId = `card_test_${Date.now()}`;
@@ -492,7 +492,7 @@ export const runFullRoleCrudTestSuite = async (
       'SECURITY',
       'INFO',
       'Bateria completa de testes CRUD em PostgreSQL executada com validação de isolamento.',
-      auth.currentUser || undefined
+      getActiveAuthUser() || undefined
     );
     steps.push({
       stepId: 'SAD-AUDIT-11',

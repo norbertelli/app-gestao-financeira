@@ -1717,30 +1717,51 @@ export const LanguageProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [isAutoDetected, setIsAutoDetected] = useState<boolean>(false);
   const [language, setLanguageState] = useState<SupportedLanguage>(() => {
     // 1. Check if user previously manually selected a language
-    const saved = typeof window !== 'undefined' ? localStorage.getItem('finflow_user_language') : null;
-    if (saved === 'pt' || saved === 'en' || saved === 'es') {
-      return saved as SupportedLanguage;
+    try {
+      const saved =
+        typeof window !== 'undefined' && window.localStorage
+          ? window.localStorage.getItem('finflow_user_language')
+          : null;
+      if (saved === 'pt' || saved === 'en' || saved === 'es') {
+        return saved as SupportedLanguage;
+      }
+    } catch {
+      // Ignore SecurityError when storage is blocked in an iframe
     }
     // 2. Otherwise auto-detect from browser locale/country
     return detectUserCountryLanguage();
   });
 
   useEffect(() => {
-    const saved = localStorage.getItem('finflow_user_language');
-    if (!saved) {
+    try {
+      const saved =
+        typeof window !== 'undefined' && window.localStorage
+          ? window.localStorage.getItem('finflow_user_language')
+          : null;
+      if (!saved) {
+        setIsAutoDetected(true);
+      }
+    } catch {
       setIsAutoDetected(true);
     }
-    document.documentElement.lang = language;
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = language;
+    }
   }, [language]);
 
   const setLanguage = (lang: SupportedLanguage) => {
     setLanguageState(lang);
     setIsAutoDetected(false);
     try {
-      localStorage.setItem('finflow_user_language', lang);
-      document.documentElement.lang = lang;
-      // Dispatch custom event to notify any non-React listeners
-      window.dispatchEvent(new CustomEvent('finflow_language_change', { detail: lang }));
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem('finflow_user_language', lang);
+      }
+      if (typeof document !== 'undefined') {
+        document.documentElement.lang = lang;
+      }
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('finflow_language_change', { detail: lang }));
+      }
     } catch (e) {
       console.warn('Could not save language to localStorage:', e);
     }

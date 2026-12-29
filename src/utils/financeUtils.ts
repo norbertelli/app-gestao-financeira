@@ -18,11 +18,21 @@ import {
  * Helper to get currently active language
  */
 function getActiveLanguage(): 'pt' | 'en' | 'es' {
-  if (typeof window !== 'undefined') {
-    const lang = localStorage.getItem('finflow_user_language');
-    if (lang === 'en' || lang === 'es' || lang === 'pt') return lang;
-    const docLang = document.documentElement.lang;
-    if (docLang === 'en' || docLang === 'es' || docLang === 'pt') return docLang as any;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const lang = window.localStorage.getItem('finflow_user_language');
+      if (lang === 'en' || lang === 'es' || lang === 'pt') return lang;
+    }
+  } catch {
+    // Ignore storage SecurityError in restricted iframes
+  }
+  try {
+    if (typeof document !== 'undefined') {
+      const docLang = document.documentElement.lang;
+      if (docLang === 'en' || docLang === 'es' || docLang === 'pt') return docLang;
+    }
+  } catch {
+    // ignore
   }
   return 'pt';
 }

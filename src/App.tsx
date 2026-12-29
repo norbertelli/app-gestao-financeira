@@ -787,7 +787,9 @@ export default function App() {
       id: `acc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     };
     if (user) {
-      saveBankAccountDoc(user.uid, newAcc);
+      saveBankAccountDoc(user.uid, newAcc).catch((err) => {
+        console.error('Erro ao salvar nova conta bancária no Cloud SQL:', err);
+      });
     }
     setAccounts((prev) => upsertById(prev, newAcc));
   };
@@ -1352,11 +1354,7 @@ export default function App() {
     setBankTransactions((prev) => {
       const updated = [...newTxs, ...prev];
       if (!user) {
-        try {
-          localStorage.setItem('finflow_bank_txs', JSON.stringify(updated));
-        } catch (e) {
-          console.warn('LocalStorage limit in stress test:', e);
-        }
+        safeStorage.setItem('finflow_bank_txs', JSON.stringify(updated));
       }
       return updated;
     });
@@ -1377,11 +1375,7 @@ export default function App() {
           notes.includes('[STRESS-TEST]');
         return !isStress;
       });
-      try {
-        localStorage.setItem('finflow_bank_txs', JSON.stringify(updated));
-      } catch (e) {
-        console.warn('LocalStorage error during stress test clear:', e);
-      }
+      safeStorage.setItem('finflow_bank_txs', JSON.stringify(updated));
       return updated;
     });
   };
@@ -1495,7 +1489,7 @@ export default function App() {
 
   const handleResetCategories = async () => {
     setCategories(INITIAL_CATEGORIES);
-    localStorage.setItem('finflow_categories', JSON.stringify(INITIAL_CATEGORIES));
+    safeStorage.setItem('finflow_categories', JSON.stringify(INITIAL_CATEGORIES));
     if (user?.uid) {
       await clearUserTableCollection(user.uid, 'categories');
       for (const cat of INITIAL_CATEGORIES) {

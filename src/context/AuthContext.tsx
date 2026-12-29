@@ -54,7 +54,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [deviceId] = useState(() => {
     const existing = safeStorage.getItem('finflow_device_id');
     if (existing) return existing;
-    const generated = `dev_${Math.random().toString(36).substring(2, 9)}_${navigator.userAgent.includes('Mobile') ? 'mobile' : 'desktop'}`;
+    const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+    const generated = `dev_${Math.random().toString(36).substring(2, 9)}_${ua.includes('Mobile') ? 'mobile' : 'desktop'}`;
     safeStorage.setItem('finflow_device_id', generated);
     return generated;
   });
@@ -126,17 +127,31 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
     testConnection();
 
-    const unsubscribe = onAuthChange(async (currentUser) => {
-      await syncUserAndRoles(currentUser);
+    let resolved = false;
+    const fallbackTimer = setTimeout(() => {
+      if (!resolved) {
+        resolved = true;
+        setLoading(false);
+      }
+    }, 6000);
+
+    const unsubscribe = onAuthChange((currentUser) => {
+      resolved = true;
+      clearTimeout(fallbackTimer);
       setLoading(false);
       setLastSyncAt(new Date());
+      syncUserAndRoles(currentUser).catch((err) => {
+        console.warn('Background user role sync warning:', err);
+      });
     });
 
-    return () => unsubscribe();
+    return () => {
+      clearTimeout(fallbackTimer);
+      unsubscribe();
+    };
   }, []);
 
   const handleLoginWithGoogle = async () => {
-    setLoading(true);
     try {
       const loggedUser = await loginWithGoogle();
       if (loggedUser) {
@@ -145,23 +160,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch (err) {
       console.error('Failed to log in with Google:', err);
       throw err;
-    } finally {
-      setLoading(false);
     }
   };
 
   const handleLoginWithEmail = async (email: string, pass: string) => {
-    setLoading(true);
     try {
       const loggedUser = await loginWithEmail(email, pass);
       if (loggedUser) {
+        setLoading(false);
         await syncUserAndRoles(loggedUser);
       }
     } catch (err) {
       console.error('Failed to log in with Email:', err);
       throw err;
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -171,22 +182,19 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     displayName?: string,
     phone?: string
   ) => {
-    setLoading(true);
     try {
-      const loggedUser = await registerWithEmail(email, pass, displayName);
+      const loggedUser = await registerWithEmail(email, pass, displayName, phone);
       if (loggedUser) {
+        setLoading(false);
         await syncUserAndRoles(loggedUser, phone);
       }
     } catch (err) {
       console.error('Failed to register:', err);
       throw err;
-    } finally {
-      setLoading(false);
     }
   };
 
   const handleLoginAsAdmin = async (emailParam?: string, passParam?: string) => {
-    setLoading(true);
     try {
       const adminUser = await loginAsAdmin(emailParam, passParam);
       if (adminUser) {
@@ -202,13 +210,10 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch (err) {
       console.error('Failed to log in as admin:', err);
       throw err;
-    } finally {
-      setLoading(false);
     }
   };
 
   const handleLoginAsSuperAdmin = async () => {
-    setLoading(true);
     try {
       // Authenticate via real Google Sign-In so Super Admin receives a verified JWT token for PostgreSQL
       const loggedUser = await loginWithGoogle();
@@ -225,8 +230,6 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     } catch (err) {
       console.error('Failed to log in as Super Admin:', err);
       throw err;
-    } finally {
-      setLoading(false);
     }
   };
 

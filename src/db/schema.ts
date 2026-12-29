@@ -14,6 +14,7 @@ import {
 export const users = pgTable('users', {
   uid: text('uid').primaryKey(),
   email: text('email').notNull().default(''),
+  passwordHash: text('password_hash'),
   displayName: text('display_name'),
   photoURL: text('photo_url'),
   phone: text('phone'),

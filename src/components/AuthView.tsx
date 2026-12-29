@@ -28,10 +28,16 @@ function formatAuthError(err: any): string {
     return 'E-mail ou senha incorretos. Se sua conta usa login Google, clique em "Continuar com Google" ou use "Esqueci a senha" para criar uma senha.';
   }
   if (code === 'auth/email-already-in-use') {
-    return 'Este e-mail já está cadastrado. Faça login ou clique em "Esqueci a senha".';
+    return 'Este e-mail já está cadastrado. Vá na aba "Entrar" para fazer login, use "Continuar com Google" ou clique em "Esqueci a senha".';
+  }
+  if (code === 'auth/invalid-email') {
+    return 'O e-mail informado é inválido. Verifique se digitou corretamente.';
   }
   if (code === 'auth/weak-password') {
-    return 'A senha deve ter pelo menos 6 caracteres.';
+    return 'A senha é muito fraca. Crie uma senha com pelo menos 6 caracteres.';
+  }
+  if (code === 'auth/too-many-requests') {
+    return 'Muitas tentativas em sequência. Aguarde alguns instantes e tente novamente.';
   }
   if (code === 'auth/operation-not-allowed') {
     return 'O login por e-mail/senha ainda não está ativado no Firebase Authentication. Use o botão "Continuar com Google" para entrar agora.';
@@ -99,12 +105,17 @@ export const AuthView: React.FC = () => {
         }
         await loginWithEmail(email, password);
       } else if (authMode === 'register') {
-        if (!email || !password) {
+        if (!email.trim() || !password) {
           setErrorMessage('Por favor, informe seu e-mail e crie uma senha (mínimo 6 caracteres).');
           setIsSubmitting(false);
           return;
         }
-        await registerWithEmail(email, password, displayName || 'Usuário FinFlow', phone);
+        if (password.length < 6) {
+          setErrorMessage('A senha deve ter pelo menos 6 caracteres.');
+          setIsSubmitting(false);
+          return;
+        }
+        await registerWithEmail(email.trim(), password, displayName.trim() || 'Usuário FinFlow', phone.trim());
       } else if (authMode === 'admin') {
         if (!adminUser.trim() || !adminPassword.trim()) {
           setErrorMessage('Informe o e-mail e a senha do administrador ou clique no botão Google abaixo.');
@@ -561,8 +572,9 @@ export const AuthView: React.FC = () => {
                       type="password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
+                      minLength={authMode === 'register' ? 6 : undefined}
                       className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-hidden focus:ring-2 focus:ring-indigo-500"
-                      placeholder="••••••••"
+                      placeholder={authMode === 'register' ? 'Mínimo 6 caracteres' : '••••••••'}
                       required
                     />
                   </div>

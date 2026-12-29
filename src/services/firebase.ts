@@ -3,9 +3,6 @@ import {
   getAuth,
   GoogleAuthProvider,
   signInWithPopup,
-  signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
-  updateProfile,
   signOut,
   onAuthStateChanged,
   User,
@@ -13,8 +10,6 @@ import {
   browserLocalPersistence,
   sendPasswordResetEmail,
   updatePassword,
-  EmailAuthProvider,
-  linkWithCredential,
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
@@ -89,6 +84,101 @@ setPersistence(auth, browserLocalPersistence).catch((err) => {
 export const DEFAULT_ADMIN_SUPPORT_PHONE = '5511932058703';
 
 // ==========================================
+// In-Memory Local Session (PostgreSQL Email/Password Auth)
+// Stored strictly in JS memory — never persisted to localStorage/sessionStorage
+// ==========================================
+interface LocalAuthProfile {
+  uid: string;
+  email: string;
+  displayName?: string | null;
+  photoURL?: string | null;
+  phone?: string | null;
+  role?: string;
+}
+
+interface LocalAuthSession {
+  token: string;
+  user: User;
+}
+
+let localAuthSession: LocalAuthSession | null = null;
+const localAuthListeners = new Set<(user: User | null) => void>();
+
+function createLocalUserObject(profile: LocalAuthProfile, token: string): User {
+  const email = profile.email || '';
+  const displayName = profile.displayName || email.split('@')[0] || 'Usuário FinFlow';
+  const photoURL = profile.photoURL || null;
+  const phoneNumber = profile.phone || null;
+
+  return {
+    uid: profile.uid,
+    email,
+    displayName,
+    photoURL,
+    phoneNumber,
+    emailVerified: true,
+    isAnonymous: false,
+    providerId: 'password',
+    tenantId: null,
+    refreshToken: '',
+    metadata: {},
+    providerData: [
+      {
+        providerId: 'password',
+        uid: email || profile.uid,
+        displayName,
+        email,
+        phoneNumber,
+        photoURL,
+      },
+    ],
+    delete: async () => {},
+    getIdToken: async () => token,
+    getIdTokenResult: async () => ({
+      token,
+      authTime: new Date().toISOString(),
+      issuedAtTime: new Date().toISOString(),
+      expirationTime: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      signInProvider: 'password',
+      signInSecondFactor: null,
+      claims: { role: profile.role || 'user' },
+    }),
+    reload: async () => {},
+    toJSON: () => ({
+      uid: profile.uid,
+      email,
+      displayName,
+      photoURL,
+      phoneNumber,
+    }),
+  } as unknown as User;
+}
+
+function notifyLocalAuthListeners(activeUser: User | null) {
+  localAuthListeners.forEach((cb) => {
+    try {
+      cb(activeUser);
+    } catch (err) {
+      console.error('Error in auth state listener:', err);
+    }
+  });
+}
+
+function setLocalAuthSession(session: LocalAuthSession | null) {
+  const prevUid = localAuthSession?.user.uid || null;
+  const nextUid = session?.user.uid || null;
+  localAuthSession = session;
+  if (prevUid !== nextUid) {
+    resetLocalStore();
+  }
+  notifyLocalAuthListeners(session?.user || auth.currentUser || null);
+}
+
+export function getActiveAuthUser(): User | null {
+  return localAuthSession?.user || auth.currentUser || null;
+}
+
+// ==========================================
 // Authenticated Cloud SQL PostgreSQL Fetch Helper
 // ==========================================
 export async function pgApiFetch<T = any>(
@@ -105,11 +195,14 @@ export async function pgApiFetch<T = any>(
   };
 
   if (!skipAuth) {
-    const currentUser = auth.currentUser;
-    if (!currentUser) {
-      throw new Error('Usuário não autenticado. Faça login novamente.');
+    let token: string | null = localAuthSession?.token || null;
+    if (!token) {
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        throw new Error('Usuário não autenticado. Faça login novamente.');
+      }
+      token = await currentUser.getIdToken();
     }
-    const token = await currentUser.getIdToken();
     headers['Authorization'] = `Bearer ${token}`;
   }
 
@@ -132,7 +225,9 @@ export async function pgApiFetch<T = any>(
   if (!response.ok) {
     const errorMsg =
       parsed?.error || parsed?.message || `Erro HTTP ${response.status} em ${path}`;
-    throw new Error(errorMsg);
+    const err: any = new Error(errorMsg);
+    if (parsed?.code) err.code = parsed.code;
+    throw err;
   }
 
   return parsed as T;
@@ -156,26 +251,52 @@ export const testConnection = async (): Promise<boolean> => {
 // ==========================================
 export const loginWithGoogle = async (): Promise<User> => {
   const result = await signInWithPopup(auth, googleProvider);
+  localAuthSession = null;
   return result.user;
 };
 
 export const loginWithEmail = async (email: string, password: string): Promise<User> => {
   const cleanEmail = email.trim().toLowerCase();
-  const result = await signInWithEmailAndPassword(auth, cleanEmail, password);
-  return result.user;
+  const data = await pgApiFetch<{ token: string; user: LocalAuthProfile }>('/api/auth/login', {
+    method: 'POST',
+    skipAuth: true,
+    body: { email: cleanEmail, password },
+  });
+
+  if (!data?.token || !data?.user?.uid) {
+    throw new Error('Resposta inválida do servidor ao realizar login.');
+  }
+
+  const localUser = createLocalUserObject(data.user, data.token);
+  setLocalAuthSession({ token: data.token, user: localUser });
+  return localUser;
 };
 
 export const registerWithEmail = async (
   email: string,
   password: string,
-  displayName?: string
+  displayName?: string,
+  phone?: string
 ): Promise<User> => {
   const cleanEmail = email.trim().toLowerCase();
-  const result = await createUserWithEmailAndPassword(auth, cleanEmail, password);
-  if (displayName && displayName.trim()) {
-    await updateProfile(result.user, { displayName: displayName.trim() });
+  const data = await pgApiFetch<{ token: string; user: LocalAuthProfile }>('/api/auth/register', {
+    method: 'POST',
+    skipAuth: true,
+    body: {
+      email: cleanEmail,
+      password,
+      displayName: displayName?.trim() || undefined,
+      phone: phone?.trim() || undefined,
+    },
+  });
+
+  if (!data?.token || !data?.user?.uid) {
+    throw new Error('Resposta inválida do servidor ao criar conta.');
   }
-  return result.user;
+
+  const localUser = createLocalUserObject(data.user, data.token);
+  setLocalAuthSession({ token: data.token, user: localUser });
+  return localUser;
 };
 
 export const loginAsAdmin = async (email?: string, password?: string): Promise<User> => {
@@ -186,17 +307,40 @@ export const loginAsAdmin = async (email?: string, password?: string): Promise<U
 };
 
 export const logoutUser = async (): Promise<void> => {
+  localAuthSession = null;
   resetLocalStore();
-  await signOut(auth);
+  notifyLocalAuthListeners(null);
+  try {
+    await signOut(auth);
+  } catch (err) {
+    console.warn('Firebase signOut warning:', err);
+  }
 };
 
 export const onAuthChange = (callback: (user: User | null) => void) => {
-  return onAuthStateChanged(auth, (u) => {
-    if (!u) {
-      resetLocalStore();
+  localAuthListeners.add(callback);
+
+  const unsubscribeFirebase = onAuthStateChanged(auth, (firebaseUser) => {
+    if (firebaseUser) {
+      localAuthSession = null;
+      callback(firebaseUser);
+      return;
     }
-    callback(u);
+
+    // Do not wipe out an active in-memory PostgreSQL email/password session when Firebase emits null
+    if (localAuthSession?.user) {
+      callback(localAuthSession.user);
+      return;
+    }
+
+    resetLocalStore();
+    callback(null);
   });
+
+  return () => {
+    localAuthListeners.delete(callback);
+    unsubscribeFirebase();
+  };
 };
 
 export const sendResetPasswordEmail = async (email: string): Promise<void> => {
@@ -208,33 +352,33 @@ export const sendResetPasswordEmail = async (email: string): Promise<void> => {
 };
 
 export const changeUserPassword = async (newPassword: string): Promise<void> => {
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
+  const activeUser = getActiveAuthUser();
+  if (!activeUser) {
     throw new Error('Nenhum usuário autenticado no momento.');
   }
   if (!newPassword || newPassword.length < 6) {
     throw new Error('A nova senha deve ter pelo menos 6 caracteres.');
   }
 
-  const hasPasswordProvider = (currentUser.providerData || []).some(
-    (p) => p?.providerId === 'password'
-  );
+  // Persist password hash securely in Cloud SQL PostgreSQL (supports both email/password & Google users)
+  await pgApiFetch('/api/auth/password', {
+    method: 'PUT',
+    body: { newPassword },
+  });
 
-  if (!hasPasswordProvider && currentUser.email) {
-    try {
-      const credential = EmailAuthProvider.credential(currentUser.email, newPassword);
-      await linkWithCredential(currentUser, credential);
-      return;
-    } catch (linkErr: any) {
-      if (linkErr?.code === 'auth/provider-already-linked') {
-        await updatePassword(currentUser, newPassword);
-        return;
+  // Best-effort sync if user also has a Firebase password credential
+  if (auth.currentUser) {
+    const hasPasswordProvider = (auth.currentUser.providerData || []).some(
+      (p) => p?.providerId === 'password'
+    );
+    if (hasPasswordProvider) {
+      try {
+        await updatePassword(auth.currentUser, newPassword);
+      } catch (err) {
+        console.warn('Could not mirror password update to Firebase Auth:', err);
       }
-      throw linkErr;
     }
   }
-
-  await updatePassword(currentUser, newPassword);
 };
 
 export const saveUserProfile = async (
@@ -833,7 +977,7 @@ export const zeroUserFinancialData = async (
   if (onProgress) {
     onProgress('all', totalDeleted);
   }
-  if (auth.currentUser?.uid === userId) {
+  if (getActiveAuthUser()?.uid === userId) {
     await refreshBootstrapData(userId, true);
   }
   return { totalDeleted };

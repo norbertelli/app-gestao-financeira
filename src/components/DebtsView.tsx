@@ -48,8 +48,8 @@ interface DebtsViewProps {
 }
 
 export const DebtsView: React.FC<DebtsViewProps> = ({
-  debts,
-  bankAccounts,
+  debts = [],
+  bankAccounts = [],
   futurePayments = [],
   onSaveDebt,
   onDeleteDebt,
@@ -70,7 +70,7 @@ export const DebtsView: React.FC<DebtsViewProps> = ({
   // Pay Installment Modal State
   const [payModalDebt, setPayModalDebt] = useState<Debt | null>(null);
   const [selectedPayAccount, setSelectedPayAccount] = useState<string>(
-    bankAccounts[0]?.id || ''
+    bankAccounts?.[0]?.id || ''
   );
   const [isPaying, setIsPaying] = useState(false);
 

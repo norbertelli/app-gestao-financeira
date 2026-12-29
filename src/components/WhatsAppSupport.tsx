@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ExternalLink, Headphones, Clock, ArrowRight } from 'lucide-react';
-import { getAdminSupportPhone, DEFAULT_ADMIN_SUPPORT_PHONE } from '../services/firebase';
+import { getAdminSupportPhone, DEFAULT_ADMIN_SUPPORT_PHONE, safeStorage } from '../services/firebase';
 import { useLanguage } from '../context/LanguageContext';
 
 export const DEFAULT_WHATSAPP_MESSAGE = 'Olá! Preciso de ajuda com o FinFlow Gestão Financeira.';
@@ -10,7 +10,7 @@ export const DEFAULT_WHATSAPP_MESSAGE = 'Olá! Preciso de ajuda com o FinFlow Ge
  */
 export const useAdminSupportPhone = () => {
   const [adminPhone, setAdminPhone] = useState<string>(() => {
-    return localStorage.getItem('finflow_admin_support_phone') || DEFAULT_ADMIN_SUPPORT_PHONE;
+    return safeStorage.getItem('finflow_admin_support_phone') || DEFAULT_ADMIN_SUPPORT_PHONE;
   });
 
   useEffect(() => {
@@ -30,7 +30,7 @@ export const useAdminSupportPhone = () => {
 };
 
 export const getWhatsAppUrl = (message: string = DEFAULT_WHATSAPP_MESSAGE) => {
-  const phone = (localStorage.getItem('finflow_admin_support_phone') || DEFAULT_ADMIN_SUPPORT_PHONE).replace(/\D/g, '');
+  const phone = (safeStorage.getItem('finflow_admin_support_phone') || DEFAULT_ADMIN_SUPPORT_PHONE).replace(/\D/g, '');
   return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 };
 

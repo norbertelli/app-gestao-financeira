@@ -23,8 +23,15 @@ import {
 } from '../types';
 import { INITIAL_NOTIFICATION_SETTINGS } from '../data/initialData';
 
-// Connect explicitly to the project's named Firestore database to read legacy user records
-const legacyFirestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+import type { Firestore } from 'firebase/firestore';
+
+let cachedLegacyFirestore: Firestore | null = null;
+function getLegacyFirestore(): Firestore {
+  if (!cachedLegacyFirestore) {
+    cachedLegacyFirestore = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+  }
+  return cachedLegacyFirestore;
+}
 
 const DEFAULT_DEMO_ACCOUNT_IDS = new Set(['acc_itau', 'acc_nubank', 'acc_bb', 'acc_inter']);
 const DEFAULT_DEMO_CARD_IDS = new Set(['card_itau_black', 'card_nubank_uv', 'card_bb_visa']);
@@ -53,7 +60,7 @@ function normalizeFirestoreValue(val: any): any {
 
 async function readLegacySubcollection<T>(userId: string, subName: string): Promise<T[]> {
   try {
-    const snap = await getDocs(collection(legacyFirestore, 'users', userId, subName));
+    const snap = await getDocs(collection(getLegacyFirestore(), 'users', userId, subName));
     return snap.docs.map((d) => {
       const raw = normalizeFirestoreValue(d.data());
       return { ...raw, id: raw?.id || d.id } as T;
@@ -66,7 +73,7 @@ async function readLegacySubcollection<T>(userId: string, subName: string): Prom
 
 async function readLegacyNotificationSettings(userId: string): Promise<NotificationSettings | null> {
   try {
-    const snap = await getDoc(doc(legacyFirestore, 'users', userId, 'settings', 'notifications'));
+    const snap = await getDoc(doc(getLegacyFirestore(), 'users', userId, 'settings', 'notifications'));
     if (!snap.exists()) return null;
     return normalizeFirestoreValue(snap.data()) as NotificationSettings;
   } catch {
