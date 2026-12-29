@@ -31,7 +31,6 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useSubscription } from '../context/SubscriptionContext';
 import { useLanguage } from '../context/LanguageContext';
-import { LanguageSelector } from './LanguageSelector';
 import { WhatsAppIcon, getWhatsAppUrl } from './WhatsAppSupport';
 import { RoleCrudTestModal } from './RoleCrudTestModal';
 import { ShareModal } from './ShareModal';
@@ -201,9 +200,6 @@ export const Navbar: React.FC<NavbarProps> = ({
               <span className="hidden xs:inline">{t('header.pasteStatement', 'Colar Extrato (IA)')}</span>
               <span className="xs:hidden">{t('header.paste', 'Colar')}</span>
             </button>
-
-            {/* Language Selector (PT / EN / ES) */}
-            <LanguageSelector variant="navbar" />
 
             {/* Testes CRUD (3 Perfis) Direct Button - Apenas Administrador */}
             {isAdmin && (
@@ -508,14 +504,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                         </div>
                       </div>
                     )}
-
-                    {/* Language Switcher in Dropdown */}
-                    <div className="pt-2 border-t border-slate-700/60 mt-1">
-                      <p className="text-[10px] uppercase font-black text-slate-400 px-1 mb-1.5 flex items-center justify-between">
-                        <span>{t('header.language', 'Idioma / Language')}:</span>
-                      </p>
-                      <LanguageSelector variant="compact" className="w-full justify-center" />
-                    </div>
 
                     {/* Logout Option */}
                     <div className="pt-1.5 border-t border-slate-700/60 mt-1">
